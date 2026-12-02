@@ -62,10 +62,20 @@ test("account redirects guests to login and restores server trainer progress", a
   ).toBeVisible();
 
   await page.getByRole("link", { name: "Открыть тренажёр" }).click();
+  await page.setViewportSize({ width: 375, height: 812 });
+  await expect(page.getByRole("link", { name: "Кабинет" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Выйти" })).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    375,
+  );
+  await page.setViewportSize({ width: 1280, height: 800 });
   await page.getByRole("button", { name: /Code review/ }).click();
   const trainer = await (await page.request.get("/api/v1/trainer")).json();
   const exercise = trainer.content.topics[0].exercises[0];
-  const correctIndex = exercise.options.findIndex((option: { id: string }) => option.id === exercise.correct_option_id);
+  const correctIndex = exercise.options.findIndex(
+    (option: { id: string }) => option.id === exercise.correct_option_id,
+  );
   await page.getByRole("radio").nth(correctIndex).check();
   let first = true;
   await page.route("**/api/v1/account/trainer/answers", async (route) => {

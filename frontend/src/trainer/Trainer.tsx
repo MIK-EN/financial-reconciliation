@@ -41,11 +41,11 @@ export function Trainer() {
     return () => controller.abort();
   }, [attempt]);
   return (
-    <div className="trainer">
-      <a className="skip-link btn btn-primary" href="#trainer-main">
+    <div className="flow trainer">
+      <a className="skip-link btn btn-primary button-md" href="#trainer-main">
         Перейти к содержанию
       </a>
-      <header className="trainer-header">
+      <header className="flow-header" style={{ flexWrap: "wrap" }}>
         <a className="brand title-4" href="/">
           <span className="brand-mark" aria-hidden="true">
             En
@@ -57,11 +57,11 @@ export function Trainer() {
             aria-label="Аккаунт"
             style={{ display: "flex", alignItems: "center", gap: 16 }}
           >
-            <a href="/account" className="trainer-home">
+            <a href="/account" className="btn btn-ghost btn-sm button-sm">
               Кабинет
             </a>
             <button
-              className="btn btn-ghost btn-sm"
+              className="btn btn-ghost btn-sm button-sm"
               onClick={() => {
                 void logout(account.csrf_token)
                   .then(() => {
@@ -74,13 +74,15 @@ export function Trainer() {
             </button>
           </nav>
         )}
-        <a href="/" className="trainer-home">
+        <a href="/" className="btn btn-ghost btn-sm button-sm">
           На главную <span aria-hidden="true">↗</span>
         </a>
       </header>
-      <main id="trainer-main" className="trainer-main" tabIndex={-1}>
+      <main id="trainer-main" className="flow-main" tabIndex={-1}>
         {logoutError && (
-          <p role="alert">Не удалось выйти. Попробуйте ещё раз.</p>
+          <p role="alert" className="message message-error body-6">
+            Не удалось выйти. Попробуйте ещё раз.
+          </p>
         )}
         {data !== null ? (
           <Practice
@@ -90,20 +92,22 @@ export function Trainer() {
             savedAnswers={answers}
           />
         ) : failed ? (
-          <div className="trainer-intro">
+          <div className="stack-16 trainer-intro">
             <h1 className="heading-3">Тренажёр пока недоступен</h1>
-            <p role="alert">
+            <p role="alert" className="message message-error body-6">
               Не удалось загрузить задания. Попробуйте ещё раз.
             </p>
             <button
-              className="btn btn-primary"
+              className="btn btn-primary button-md"
               onClick={() => setAttempt(attempt + 1)}
             >
               Повторить загрузку
             </button>
           </div>
         ) : (
-          <p role="status">Загружаем задания…</p>
+          <p role="status" className="body-3 muted">
+            Загружаем задания…
+          </p>
         )}
       </main>
     </div>
@@ -196,18 +200,21 @@ function Practice({
   return (
     <>
       {!progress.available && (
-        <p role="status" className="trainer-notice">
+        <p role="status" className="message message-warning body-6">
           Браузер не разрешил сохранить прогресс. Можно продолжать: ответы
           останутся до перезагрузки страницы.
         </p>
       )}
       {active !== null && exercise !== undefined ? (
         <>
-          <button className="trainer-back" onClick={() => setActive(null)}>
+          <button
+            className="btn btn-ghost btn-sm button-sm trainer-back"
+            onClick={() => setActive(null)}
+          >
             ← Все темы
           </button>
-          <div className="trainer-task-heading">
-            <p className="trainer-eyebrow">
+          <div className="stack-12">
+            <p className="caption-3 muted">
               {active.topic.title} · {active.index + 1} из{" "}
               {active.topic.exercises.length} · {exercise.level}
             </p>
@@ -233,45 +240,46 @@ function Practice({
           />
         </>
       ) : summary !== null ? (
-        <div className="trainer-intro trainer-summary">
-          <span className="trainer-stamp" aria-hidden="true">
+        <div className="stack-16 trainer-intro trainer-summary">
+          <span className="step-number trainer-stamp" aria-hidden="true">
             ✓
           </span>
-          <p className="trainer-eyebrow">{summary.title}</p>
+          <p className="caption-3 muted">{summary.title}</p>
           <h1 className="heading-3" ref={heading} tabIndex={-1}>
             Небольшой шаг. Полезный навык.
           </h1>
-          <p>
+          <p className="body-3">
             Пройдено {counts(summary, progress.answers).done} из{" "}
             {summary.exercises.length}. Правильно:{" "}
             {counts(summary, progress.answers).correct} из{" "}
             {summary.exercises.length}.
           </p>
-          <p className="muted">
+          <p className="body-3 muted">
             Это результат последних ответов. Вернитесь к теме, чтобы закрепить
             выражения.
           </p>
-          <button className="btn btn-primary" onClick={() => setSummary(null)}>
+          <button
+            className="btn btn-primary button-md"
+            onClick={() => setSummary(null)}
+          >
             Выбрать тему
           </button>
         </div>
       ) : (
         <>
-          <div className="trainer-intro">
-            <p className="trainer-eyebrow">
-              <span className="trainer-dot" /> Тренажёр · A2–B1
-            </p>
-            <h1 className="trainer-title" ref={heading} tabIndex={-1}>
+          <div className="stack-16 trainer-intro">
+            <p className="caption-3 muted">Тренажёр · A2–B1</p>
+            <h1 className="heading-2" ref={heading} tabIndex={-1}>
               Английский для
               <br />
-              вашего рабочего дня<span className="trainer-title-dot">.</span>
+              вашего рабочего дня.
             </h1>
-            <p className="trainer-lead">
+            <p className="body-7 muted">
               Что сказать на дейлике? Как попросить ревью?
               <br className="trainer-wide" /> Попрактикуйтесь в знакомых
               ситуациях — по одному заданию.
             </p>
-            <div className="trainer-meta">
+            <div className="trainer-meta caption-1 muted">
               <span>◷ 1–2 минуты на задание</span>
               <span>Без регистрации</span>
               <span>12 коротких заданий</span>
@@ -279,7 +287,7 @@ function Practice({
           </div>
           <div className="trainer-section-heading">
             <h2 className="heading-5">С чего начнём?</h2>
-            <p className="muted">Пройдено {total} из 12</p>
+            <p className="body-6 muted">Пройдено {total} из 12</p>
           </div>
           <div className="trainer-topics">
             {data.content.topics.map((topic, index) => {
@@ -287,7 +295,7 @@ function Practice({
               return (
                 <button
                   key={topic.id}
-                  className={`trainer-topic trainer-topic-${topic.id}`}
+                  className="tile tile-sm trainer-topic"
                   onClick={() => {
                     const next = topic.exercises.findIndex(
                       (e) => progress.answers[e.id] === undefined,
@@ -299,15 +307,15 @@ function Practice({
                     <span className="trainer-symbol" aria-hidden="true">
                       {["⌘", "◉", "↗", "{ }"][index]}
                     </span>
-                    <span className="trainer-card-number" aria-hidden="true">
+                    <span className="caption-4 muted" aria-hidden="true">
                       0{index + 1} ↗
                     </span>
                   </span>
-                  <span className="trainer-topic-title">{topic.title}</span>
-                  <span className="trainer-topic-description">
+                  <span className="heading-6">{topic.title}</span>
+                  <span className="body-6 muted trainer-topic-description">
                     {topic.description}
                   </span>
-                  <span className="trainer-card-bottom">
+                  <span className="caption-4 muted trainer-card-bottom">
                     Пройдено {result.done}/{topic.exercises.length} · Правильно{" "}
                     {result.correct}/{topic.exercises.length}
                     <span aria-hidden="true">
@@ -323,7 +331,7 @@ function Practice({
               );
             })}
           </div>
-          <p className="trainer-footnote">
+          <p className="caption-5 muted">
             Выберите тему → прочитайте ситуацию → сравните варианты с
             объяснением.
             <br />
