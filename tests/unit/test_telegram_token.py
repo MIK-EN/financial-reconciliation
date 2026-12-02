@@ -1,5 +1,9 @@
+import logging
+import socket
+import ssl
 from datetime import UTC, datetime
 from types import SimpleNamespace
+from urllib.error import HTTPError, URLError
 
 import jwt
 import pytest
@@ -248,3 +252,90 @@ def test_make_jwks_resolver_constructs_and_reuses_one_client(
     assert resolver("tok") is public_key
     assert requested_tokens == ["tok", "tok"]
     assert constructions == expected_constructions
+
+
+@pytest.mark.parametrize(
+    ("network_error", "cause_type", "reason_type", "http_status"),
+    [
+        (URLError(socket.gaierror(-2, "SECRET-DNS")), "URLError", "gaierror", "-"),
+        (
+            URLError(ssl.SSLCertVerificationError(1, "SECRET-CERT")),
+            "URLError",
+            "SSLCertVerificationError",
+            "-",
+        ),
+        (
+            URLError(ConnectionRefusedError(111, "SECRET-PROXY")),
+            "URLError",
+            "ConnectionRefusedError",
+            "-",
+        ),
+        (TimeoutError("SECRET-TIMEOUT"), "TimeoutError", "TimeoutError", "-"),
+        (
+            HTTPError("https://user:SECRET-URL@example.invalid", 403, "SECRET-HTTP", None, None),
+            "HTTPError",
+            "str",
+            "403",
+        ),
+        (URLError("https://user:SECRET-PROXY@example.invalid"), "URLError", "str", "-"),
+    ],
+    ids=["dns", "certificate", "connection-refused", "timeout", "http", "proxy-text"],
+)
+def test_jwks_failure_logs_safe_network_diagnostics(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    private_key: rsa.RSAPrivateKey,
+    payload: dict[str, object],
+    network_error: Exception,
+    cause_type: str,
+    reason_type: str,
+    http_status: str,
+) -> None:
+    def fail_request(*args: object, **kwargs: object) -> None:
+        raise network_error
+
+    monkeypatch.setattr("urllib.request.OpenerDirector.open", fail_request)
+    verifier = TelegramTokenVerifier(CLIENT_ID, make_jwks_resolver())
+    token = jwt.encode(payload, private_key, algorithm="RS256", headers={"kid": "SECRET-KID"})
+
+    with pytest.raises(TelegramUnavailable) as exc_info:
+        verifier.verify(token, NOW)
+
+    records = [record for record in caplog.records if record.name == telegram.__name__]
+    assert len(records) == 1
+    record = records[0]
+    assert record.levelno == logging.WARNING
+    message = record.getMessage()
+    assert "telegram_jwks_unavailable" in message
+    assert "error_type=PyJWKClientConnectionError" in message
+    assert f"cause_type={cause_type}" in message
+    assert f"reason_type={reason_type}" in message
+    assert f"http_status={http_status}" in message
+    assert record.exc_info is None
+    for secret in ("SECRET-", token, SUBJECT, NONCE):
+        assert secret not in caplog.text
+        assert secret not in str(exc_info.value)
+
+
+def test_jwks_failure_without_cause_still_logs_safely(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    def fail_resolver(token: str) -> None:
+        raise jwt.PyJWKClientConnectionError("SECRET-ERROR")
+
+    verifier = TelegramTokenVerifier(CLIENT_ID, fail_resolver)
+    with pytest.raises(TelegramUnavailable):
+        verifier.verify("SECRET-TOKEN", NOW)
+
+    assert "error_type=PyJWKClientConnectionError" in caplog.text
+    assert "cause_type=-" in caplog.text
+    assert "reason_type=-" in caplog.text
+    assert "SECRET-" not in caplog.text
+
+
+def test_invalid_token_does_not_log_a_jwks_outage(caplog: pytest.LogCaptureFixture) -> None:
+    verifier = TelegramTokenVerifier(CLIENT_ID, make_jwks_resolver())
+    with pytest.raises(TelegramTokenInvalid):
+        verifier.verify("SECRET-MALFORMED", NOW)
+
+    assert not [record for record in caplog.records if record.name == telegram.__name__]
