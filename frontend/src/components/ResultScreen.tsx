@@ -1,11 +1,20 @@
 import type { ReactNode } from "react";
 
-import { type AccountContext, type CompletedRun, type Level, isLevel } from "../types";
+import {
+  type AccountContext,
+  type CompletedRun,
+  type Level,
+  isLevel,
+} from "../types";
 import { FlowShell } from "./FlowShell";
 import { Check, WarningCircle } from "./Icons";
 
 const levels: { value: Level; name: string; description: string }[] = [
-  { value: "foundations", name: "Основы", description: "Короткие фразы про файлы и действия." },
+  {
+    value: "foundations",
+    name: "Основы",
+    description: "Короткие фразы про файлы и действия.",
+  },
   {
     value: "basic_docs",
     name: "Базовая документация",
@@ -23,10 +32,9 @@ const levels: { value: Level; name: string; description: string }[] = [
   },
 ];
 
-const levelNames = Object.fromEntries(levels.map((level) => [level.value, level.name])) as Record<
-  Level,
-  string
->;
+const levelNames = Object.fromEntries(
+  levels.map((level) => [level.value, level.name]),
+) as Record<Level, string>;
 
 interface ResultScreenProps {
   run: CompletedRun;
@@ -40,7 +48,6 @@ interface ResultScreenProps {
   onSelectLevel: (level: Level) => void;
   onRegister: () => void;
   onLogin: () => void;
-  onLogout: () => void;
   onClaim: () => void;
   onDismissAccountOffer: () => void;
 }
@@ -57,7 +64,6 @@ export function ResultScreen({
   onSelectLevel,
   onRegister,
   onLogin,
-  onLogout,
   onClaim,
   onDismissAccountOffer,
 }: ResultScreenProps) {
@@ -79,8 +85,8 @@ export function ResultScreen({
             Выбранная сложность
           </h2>
           <p className="body-6 muted">
-            Это ориентир по отмеченным словам, а не оценка уровня английского. Вы можете
-            выбрать другую сложность.
+            Это ориентир по отмеченным словам, а не оценка уровня английского.
+            Вы можете выбрать другую сложность.
           </p>
         </div>
         <fieldset className="levels">
@@ -94,14 +100,20 @@ export function ResultScreen({
                 checked={run.selected_level === level.value}
                 disabled={busy}
                 onChange={(event) => {
-                  if (isLevel(event.target.value)) onSelectLevel(event.target.value);
+                  if (isLevel(event.target.value))
+                    onSelectLevel(event.target.value);
                 }}
               />
               <span className="level-radio" aria-hidden="true" />
               <span className="stack-4">
                 <span
                   className="title-3"
-                  style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}
+                  style={{
+                    display: "flex",
+                    flexWrap: "wrap",
+                    alignItems: "center",
+                    gap: 8,
+                  }}
                 >
                   {level.name}
                   {level.value === run.recommended_level ? (
@@ -123,21 +135,16 @@ export function ResultScreen({
       )}
 
       {run.saved_to_account && account !== null ? (
-        <section className="message message-success body-6" aria-label="Аккаунт">
+        <section
+          className="message message-success body-6"
+          aria-label="Аккаунт"
+        >
           <Check />
           <p style={{ flexGrow: 1 }}>
             {account.username === null
               ? "Результат сохранён в аккаунте Telegram"
               : `Результат сохранён в аккаунте ${account.username}`}
           </p>
-          <button
-            className="btn btn-ghost btn-sm button-sm"
-            type="button"
-            disabled={busy}
-            onClick={onLogout}
-          >
-            Выйти
-          </button>
         </section>
       ) : account !== null ? (
         <section className="card-muted offer" aria-labelledby="claim-title">
@@ -148,7 +155,8 @@ export function ResultScreen({
                 : `Вы вошли как ${account.username}`}
             </h2>
             <p className="body-6 muted">
-              Гостевой результат останется отдельным, пока вы явно его не сохраните.
+              Гостевой результат останется отдельным, пока вы явно его не
+              сохраните.
             </p>
           </div>
           <div className="actions">
@@ -160,37 +168,44 @@ export function ResultScreen({
             >
               Сохранить этот результат в аккаунте
             </button>
-            <button
-              className="btn btn-ghost button-md"
-              type="button"
-              disabled={busy}
-              onClick={onLogout}
-            >
-              Выйти
-            </button>
           </div>
         </section>
       ) : accountForm !== null ? (
         accountForm
       ) : !accountOfferDismissed ? (
-        <section className="card-muted offer" aria-labelledby="account-offer-title">
+        <section
+          className="card-muted offer"
+          aria-labelledby="account-offer-title"
+        >
           <div className="stack-4" style={{ maxWidth: 440 }}>
             <h2 id="account-offer-title" className="heading-6">
               Сохранить результат?
             </h2>
             <p className="body-6 muted">
-              Аккаунт позволит открыть рекомендацию после нового входа. Проходить подбор заново
-              не придётся.
+              Аккаунт позволит открыть рекомендацию после нового входа.
+              Проходить подбор заново не придётся.
             </p>
           </div>
           <div className="actions">
-            <button className="btn btn-primary button-md" type="button" onClick={onRegister}>
+            <button
+              className="btn btn-primary button-md"
+              type="button"
+              onClick={onRegister}
+            >
               Сохранить результат
             </button>
-            <button className="btn btn-secondary button-md" type="button" onClick={onLogin}>
+            <button
+              className="btn btn-secondary button-md"
+              type="button"
+              onClick={onLogin}
+            >
               Войти
             </button>
-            <button className="btn btn-ghost button-md" type="button" onClick={onDismissAccountOffer}>
+            <button
+              className="btn btn-ghost button-md"
+              type="button"
+              onClick={onDismissAccountOffer}
+            >
               Пока не сейчас
             </button>
           </div>

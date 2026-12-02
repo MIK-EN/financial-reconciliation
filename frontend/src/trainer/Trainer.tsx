@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 
+import { getContext, logout, ApiRequestError } from "../api";
+import { getAccountProgress, saveAccountAnswer } from "../account-api";
+import type { AccountContext } from "../types";
 import { Question } from "./Question";
 import { progressKey, readProgress, writeProgress } from "./progress";
 import type { Answers, Exercise, Topic, TrainerData } from "./types";
@@ -7,6 +10,9 @@ import "./trainer.css";
 
 export function Trainer() {
   const [data, setData] = useState<TrainerData | null>(null);
+  const [account, setAccount] = useState<AccountContext | null>(null);
+  const [logoutError, setLogoutError] = useState(false);
+  const [answers, setAnswers] = useState<Answers>({});
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
@@ -19,7 +25,15 @@ export function Trainer() {
       .then(async (response) => {
         if (!response.ok) throw new Error("Content unavailable");
         const result: TrainerData = await response.json();
-        if (!controller.signal.aborted) setData(result);
+        const context = await getContext();
+        const saved = context.account
+          ? await getAccountProgress(result.content.version)
+          : {};
+        if (!controller.signal.aborted) {
+          setAccount(context.account);
+          setAnswers(saved);
+          setData(result);
+        }
       })
       .catch(() => {
         if (!controller.signal.aborted) setFailed(true);
@@ -38,13 +52,43 @@ export function Trainer() {
           </span>
           English for Developers
         </a>
+        {account && (
+          <nav
+            aria-label="Аккаунт"
+            style={{ display: "flex", alignItems: "center", gap: 16 }}
+          >
+            <a href="/account" className="trainer-home">
+              Кабинет
+            </a>
+            <button
+              className="btn btn-ghost btn-sm"
+              onClick={() => {
+                void logout(account.csrf_token)
+                  .then(() => {
+                    window.location.assign("/");
+                  })
+                  .catch(() => setLogoutError(true));
+              }}
+            >
+              Выйти
+            </button>
+          </nav>
+        )}
         <a href="/" className="trainer-home">
           На главную <span aria-hidden="true">↗</span>
         </a>
       </header>
       <main id="trainer-main" className="trainer-main" tabIndex={-1}>
+        {logoutError && (
+          <p role="alert">Не удалось выйти. Попробуйте ещё раз.</p>
+        )}
         {data !== null ? (
-          <Practice key={data.content_hash} data={data} />
+          <Practice
+            key={`${data.content_hash}-${account?.user_id ?? "guest"}`}
+            data={data}
+            account={account}
+            savedAnswers={answers}
+          />
         ) : failed ? (
           <div className="trainer-intro">
             <h1 className="heading-3">Тренажёр пока недоступен</h1>
@@ -75,8 +119,18 @@ function counts(topic: Topic, answers: Answers) {
   };
 }
 
-function Practice({ data }: { data: TrainerData }) {
-  const [progress, setProgress] = useState(() => readProgress(data));
+function Practice({
+  data,
+  account,
+  savedAnswers,
+}: {
+  data: TrainerData;
+  account: AccountContext | null;
+  savedAnswers: Answers;
+}) {
+  const [progress, setProgress] = useState(() =>
+    account ? { answers: savedAnswers, available: true } : readProgress(data),
+  );
   const [active, setActive] = useState<{ topic: Topic; index: number } | null>(
     null,
   );
@@ -90,6 +144,7 @@ function Practice({ data }: { data: TrainerData }) {
     heading.current?.focus();
   }, [focusTarget]);
   useEffect(() => {
+    if (account !== null) return;
     function sync(event: StorageEvent) {
       if (event.key === progressKey(data) || event.key === null)
         setProgress(readProgress(data));
@@ -98,7 +153,30 @@ function Practice({ data }: { data: TrainerData }) {
     return () => window.removeEventListener("storage", sync);
   }, [data]);
 
-  function save(exercise: Exercise, selected: string) {
+  async function save(exercise: Exercise, selected: string, attemptId: string) {
+    if (account !== null) {
+      try {
+        await saveAccountAnswer(account.csrf_token, {
+          attempt_id: attemptId,
+          content_version: data.content.version,
+          exercise_id: exercise.id,
+          option_id: selected,
+        });
+        setProgress((previous) => ({
+          answers: { ...previous.answers, [exercise.id]: selected },
+          available: true,
+        }));
+        return;
+      } catch (caught) {
+        if (caught instanceof ApiRequestError && caught.status === 401)
+          throw new Error(
+            "Сессия истекла. Войдите в аккаунт снова, чтобы сохранить ответ.",
+          );
+        throw new Error(
+          "Не удалось сохранить ответ. Проверьте соединение и повторите попытку.",
+        );
+      }
+    }
     // Merge the latest other-tab changes; keep in-memory answers when storage is unavailable.
     const latest = readProgress(data);
     const answers = {
@@ -140,7 +218,9 @@ function Practice({ data }: { data: TrainerData }) {
           <Question
             key={exercise.id}
             exercise={exercise}
-            onAnswer={(selected) => save(exercise, selected)}
+            onAnswer={(selected, attemptId) =>
+              save(exercise, selected, attemptId)
+            }
             onNext={() => {
               if (active.index + 1 < active.topic.exercises.length) {
                 setActive({ ...active, index: active.index + 1 });
@@ -247,8 +327,10 @@ function Practice({ data }: { data: TrainerData }) {
             Выберите тему → прочитайте ситуацию → сравните варианты с
             объяснением.
             <br />
-            Прогресс хранится в этом браузере. Последний ответ заменяет
-            предыдущий.
+            {account
+              ? "Прогресс сохраняется в аккаунте."
+              : "Прогресс хранится в этом браузере."}{" "}
+            Последний ответ заменяет предыдущий.
           </p>
         </>
       )}

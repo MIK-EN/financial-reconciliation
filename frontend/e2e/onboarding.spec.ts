@@ -24,6 +24,8 @@ async function registerCompletedResult(page: Page, username: string) {
   await page.getByLabel("Логин").fill(username);
   await page.getByLabel("Пароль").fill("correct horse 123");
   await page.getByRole("button", { name: "Создать аккаунт" }).click();
+  await expect(page).toHaveURL(/\/account$/);
+  await page.getByRole("button", { name: "Посмотреть результат" }).click();
   await expect(page.getByText(`Результат сохранён в аккаунте ${username}`)).toBeVisible();
 }
 
@@ -176,6 +178,8 @@ test("login restores a result after the auth cookie is lost", async ({ context, 
   await page.getByLabel("Логин").fill(username);
   await page.getByLabel("Пароль").fill("correct horse 123");
   await page.getByRole("button", { name: "Войти", exact: true }).click();
+  await expect(page).toHaveURL(/\/account$/);
+  await page.getByRole("button", { name: "Посмотреть результат" }).click();
 
   await expect(page.getByText(`Результат сохранён в аккаунте ${username}`)).toBeVisible();
   await expect(
@@ -194,6 +198,8 @@ test("login keeps a guest result separate until explicit claim", async ({ page }
   await page.getByLabel("Логин").fill(username);
   await page.getByLabel("Пароль").fill("correct horse 123");
   await page.getByRole("button", { name: "Войти", exact: true }).click();
+  await expect(page).toHaveURL(/\/account$/);
+  await page.getByRole("button", { name: "Продолжить текущий подбор" }).click();
 
   await expect(page.getByText(`Вы вошли как ${username}`)).toBeVisible();
   await page.getByRole("button", { name: "Сохранить этот результат в аккаунте" }).click();

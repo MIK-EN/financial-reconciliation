@@ -7,6 +7,7 @@ from uuid import UUID, uuid4
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from english_for_developers.accounts.activity import record_event
 from english_for_developers.content.schema import DisplaySegment
 from english_for_developers.content.validation import validate_bundle
 from english_for_developers.onboarding.rules import evaluate_answer, next_transition
@@ -200,8 +201,27 @@ def submit_answer(
     word_ids: list[str],
     content_version: str,
     now: datetime,
+    activity_session: BrowserSession | None = None,
 ) -> ActiveRun | CompletedRun:
     """Persist one answer and create the next active step."""
+    activity_user_id = None
+    if activity_session is not None:
+        # Match the account flows' global session lock order, including logout.
+        sessions = db.scalars(
+            select(BrowserSession)
+            .where(BrowserSession.id.in_([browser_session.id, activity_session.id]))
+            .order_by(BrowserSession.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        ).all()
+        activity_auth = next((s for s in sessions if s.id == activity_session.id), None)
+        if (
+            activity_auth is not None
+            and activity_auth.kind == "authenticated"
+            and activity_auth.revoked_at is None
+            and activity_auth.expires_at > datetime.now(UTC)
+        ):
+            activity_user_id = activity_auth.user_id
     _lock_active_browser_session(db, browser_session, now)
     run = db.scalar(
         select(OnboardingRun)
@@ -265,6 +285,8 @@ def submit_answer(
         run.reason_code = transition.reason_code
         run.completed_at = now
         run.revision += 1
+        if activity_user_id is not None:
+            record_event(db, activity_user_id, "onboarding", step.id, now)
         db.commit()
         return _completed_run(db, run)
 
@@ -291,6 +313,8 @@ def submit_answer(
     run.current_step_id = next_step.id
     run.revision += 1
     db.add(next_step)
+    if activity_user_id is not None:
+        record_event(db, activity_user_id, "onboarding", step.id, now)
     db.commit()
     return ActiveRun(
         id=run.id,

@@ -2,7 +2,10 @@ import { expect, type Page, test } from "@playwright/test";
 
 async function completeSimplifiedRoute(page: Page) {
   await page.goto("/");
-  await page.getByRole("button", { name: "Подобрать сложность" }).first().click();
+  await page
+    .getByRole("button", { name: "Подобрать сложность" })
+    .first()
+    .click();
   for (const word of ["file", "create", "new"]) {
     await page.getByRole("button", { name: word, exact: true }).first().click();
   }
@@ -18,12 +21,18 @@ async function registerCompletedResult(page: Page, username: string) {
   await page.getByLabel("Логин").fill(username);
   await page.getByLabel("Пароль").fill("correct horse 123");
   await page.getByRole("button", { name: "Создать аккаунт" }).click();
-  await expect(page.getByText(`Результат сохранён в аккаунте ${username}`)).toBeVisible();
+  await expect(page).toHaveURL(/\/account$/);
+  await page.getByRole("button", { name: "Посмотреть результат" }).click();
+  await expect(
+    page.getByText(`Результат сохранён в аккаунте ${username}`),
+  ).toBeVisible();
 }
 
 async function logout(page: Page) {
   const loggedOut = page.waitForResponse(
-    (response) => response.url().includes("/api/v1/auth/logout") && response.request().method() === "POST",
+    (response) =>
+      response.url().includes("/api/v1/auth/logout") &&
+      response.request().method() === "POST",
   );
   await page.getByRole("button", { name: "Выйти" }).click();
   await loggedOut;
@@ -34,9 +43,18 @@ async function login(page: Page, username: string) {
   await page.getByLabel("Логин").fill(username);
   await page.getByLabel("Пароль").fill("correct horse 123");
   await page.getByRole("button", { name: "Войти", exact: true }).click();
+  await expect(page).toHaveURL(/\/account$/);
+  await expect(page.getByRole("heading", { name: "Активность", exact: true })).toBeVisible();
+  const pending = page.getByRole("button", {
+    name: "Продолжить текущий подбор",
+  });
+  if (await pending.count()) await pending.click();
+  else await page.getByRole("button", { name: "Посмотреть результат" }).click();
 }
 
-test("register, log out and log in again restores the saved result", async ({ page }) => {
+test("register, log out and log in again restores the saved result", async ({
+  page,
+}) => {
   const username = `e2e_${Date.now()}_relogin`;
   await completeSimplifiedRoute(page);
   await registerCompletedResult(page, username);
@@ -44,7 +62,9 @@ test("register, log out and log in again restores the saved result", async ({ pa
   await logout(page);
   await login(page, username);
 
-  await expect(page.getByText(`Результат сохранён в аккаунте ${username}`)).toBeVisible();
+  await expect(
+    page.getByText(`Результат сохранён в аккаунте ${username}`),
+  ).toBeVisible();
   await expect(
     page.getByRole("heading", { name: "Рекомендуем начать с: Основы" }),
   ).toBeVisible();
@@ -69,21 +89,30 @@ test("lost Set-Cookie on registration does not keep the user signed in after rel
   await page.getByLabel("Логин").fill(username);
   await page.getByLabel("Пароль").fill("correct horse 123");
   await page.getByRole("button", { name: "Создать аккаунт" }).click();
-  // Without the auth cookie the follow-up run request cannot read the claimed
-  // result, so the client keeps its in-memory session but has no saved result.
-  await expect(page.getByText(`Вы вошли как ${username}`)).toBeVisible();
-
-  await page.reload();
-  await expect(page.getByText(`Результат сохранён в аккаунте ${username}`)).toHaveCount(0);
+  // The protected dashboard detects the lost auth cookie and opens login.
   await expect(
-    page.getByRole("heading", { name: "С каких текстов начинать читать документацию?" }),
+    page.getByRole("heading", { name: "Войти", exact: true }),
+  ).toBeVisible();
+
+  await page.goto("/");
+  await expect(
+    page.getByText(`Результат сохранён в аккаунте ${username}`),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", {
+      name: "С каких текстов начинать читать документацию?",
+    }),
   ).toBeVisible();
 
   await login(page, username);
-  await expect(page.getByText(`Результат сохранён в аккаунте ${username}`)).toBeVisible();
+  await expect(
+    page.getByText(`Результат сохранён в аккаунте ${username}`),
+  ).toBeVisible();
 });
 
-test("503 on claim shows the unavailable message and a retry succeeds", async ({ page }) => {
+test("503 on claim shows the unavailable message and a retry succeeds", async ({
+  page,
+}) => {
   const username = `e2e_${Date.now()}_claim503`;
   await completeSimplifiedRoute(page);
   await registerCompletedResult(page, username);
@@ -107,15 +136,27 @@ test("503 on claim shows the unavailable message and a retry succeeds", async ({
     }
   });
 
-  await page.getByRole("button", { name: "Сохранить этот результат в аккаунте" }).click();
-  await expect(page.getByRole("alert")).toContainText("Сервис временно недоступен");
-  await expect(page.getByText(`Результат сохранён в аккаунте ${username}`)).toHaveCount(0);
+  await page
+    .getByRole("button", { name: "Сохранить этот результат в аккаунте" })
+    .click();
+  await expect(page.getByRole("alert")).toContainText(
+    "Сервис временно недоступен",
+  );
+  await expect(
+    page.getByText(`Результат сохранён в аккаунте ${username}`),
+  ).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Сохранить этот результат в аккаунте" }).click();
-  await expect(page.getByText(`Результат сохранён в аккаунте ${username}`)).toBeVisible();
+  await page
+    .getByRole("button", { name: "Сохранить этот результат в аккаунте" })
+    .click();
+  await expect(
+    page.getByText(`Результат сохранён в аккаунте ${username}`),
+  ).toBeVisible();
 });
 
-test("410 on claim shows a generic error and nothing is saved", async ({ page }) => {
+test("410 on claim shows a generic error and nothing is saved", async ({
+  page,
+}) => {
   const username = `e2e_${Date.now()}_claim410`;
   await completeSimplifiedRoute(page);
   await registerCompletedResult(page, username);
@@ -133,7 +174,13 @@ test("410 on claim shows a generic error and nothing is saved", async ({ page })
     });
   });
 
-  await page.getByRole("button", { name: "Сохранить этот результат в аккаунте" }).click();
-  await expect(page.getByRole("alert")).toContainText("Не удалось выполнить действие");
-  await expect(page.getByText(`Результат сохранён в аккаунте ${username}`)).toHaveCount(0);
+  await page
+    .getByRole("button", { name: "Сохранить этот результат в аккаунте" })
+    .click();
+  await expect(page.getByRole("alert")).toContainText(
+    "Не удалось выполнить действие",
+  );
+  await expect(
+    page.getByText(`Результат сохранён в аккаунте ${username}`),
+  ).toHaveCount(0);
 });

@@ -8,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from english_for_developers.accounts.activity import record_claimed_steps, record_event
 from english_for_developers.accounts.service import _require_login_guest
 from english_for_developers.accounts.sessions import (
     hash_session_token,
@@ -174,6 +175,8 @@ def telegram_sign_in(
                 run.revision += 1
                 user.current_run_id = run.id
                 guest.revoked_at = now
+                record_claimed_steps(db, user.id, run.id)
+            record_event(db, user.id, "login", auth.id, now)
             context = AccountContext(
                 user_id=user.id,
                 username=user.username,

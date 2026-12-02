@@ -6,6 +6,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from english_for_developers.accounts.activity import record_claimed_steps
 from english_for_developers.accounts.sessions import hash_session_token, require_csrf_token
 from english_for_developers.api.errors import ApiError
 from english_for_developers.onboarding.service import CompletedRun, _completed_run
@@ -95,5 +96,6 @@ def claim_run(
         run.revision += 1
         user.current_run_id = run.id
         guest.revoked_at = now
+        record_claimed_steps(db, user.id, run.id)
         result = _completed_run(db, run)
     return result

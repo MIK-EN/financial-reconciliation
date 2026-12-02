@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from english_for_developers.accounts.activity import record_claimed_steps, record_event
 from english_for_developers.accounts.passwords import (
     hash_password,
     normalize_username,
@@ -136,6 +137,7 @@ def login(
             expires_at=now + timedelta(days=ttl_days),
         )
         db.add(auth)
+        record_event(db, user.id, "login", auth.id, now)
         context = AccountContext(
             user_id=user.id,
             username=username,
@@ -231,6 +233,8 @@ def register(
             run.revision += 1
             user.current_run_id = run.id
             guest.revoked_at = now
+            record_event(db, user.id, "login", auth.id, now)
+            record_claimed_steps(db, user.id, run.id)
             context = AccountContext(
                 user_id=user.id,
                 username=username,

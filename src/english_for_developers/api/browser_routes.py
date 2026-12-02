@@ -305,6 +305,7 @@ def create_answer(
     settings: Settings = Depends(get_settings),  # noqa: B008
 ) -> ActiveRunResponse | CompletedRunResponse:
     session = _require_onboarding_mutation_access(db, settings, request, origin, csrf_token, now)
+    auth = _active_auth_session(db, request.cookies.get(settings.auth_cookie_name), now)
     try:
         run = submit_answer(
             db,
@@ -315,6 +316,7 @@ def create_answer(
             body.word_ids,
             body.content_version,
             now,
+            activity_session=auth,
         )
     except OnboardingNotFound as exc:
         raise ApiError(404, "onboarding_not_found", "Onboarding resource was not found") from exc
