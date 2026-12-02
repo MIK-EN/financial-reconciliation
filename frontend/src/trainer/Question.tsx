@@ -19,12 +19,15 @@ export function Question({
     if (checked) feedback.current?.focus();
   }, [checked]);
   return (
-    <div className="trainer-question">
-      <div className="trainer-situation">
-        <p className="trainer-eyebrow">Рабочая ситуация</p>
-        <p lang="en">{exercise.situation}</p>
+    <div className="stack-16 trainer-question">
+      <div className="card-muted stack-12">
+        <p className="caption-3 muted">Рабочая ситуация</p>
+        <p lang="en" className="body-7">
+          {exercise.situation}
+        </p>
       </div>
       <form
+        className="stack-16 trainer-form"
         onSubmit={(event) => {
           event.preventDefault();
           if (selected === null || checked) return;
@@ -32,13 +35,12 @@ export function Question({
           setChecked(true);
         }}
       >
-        <fieldset className="trainer-options" disabled={checked}>
-          <legend lang="en">{exercise.prompt}</legend>
+        <fieldset className="stack-12 trainer-options" disabled={checked}>
+          <legend lang="en" className="title-2">
+            {exercise.prompt}
+          </legend>
           {exercise.options.map((option) => (
-            <label
-              key={option.id}
-              className={`trainer-option ${selected === option.id ? "is-selected" : ""}`}
-            >
+            <label key={option.id} className="level">
               <input
                 type="radio"
                 name={exercise.id}
@@ -46,13 +48,16 @@ export function Question({
                 checked={selected === option.id}
                 onChange={() => setSelected(option.id)}
               />
-              <span lang="en">{option.text}</span>
+              <span className="level-radio" aria-hidden="true" />
+              <span lang="en" className="body-3">
+                {option.text}
+              </span>
             </label>
           ))}
         </fieldset>
         {!checked && (
           <button
-            className="btn btn-primary"
+            className="btn btn-primary button-md"
             disabled={selected === null}
             type="submit"
           >
@@ -61,7 +66,10 @@ export function Question({
         )}
       </form>
       {checked && (
-        <section className="trainer-feedback" aria-labelledby="trainer-verdict">
+        <section
+          className="stack-12 trainer-feedback"
+          aria-labelledby="trainer-verdict"
+        >
           <h2
             id="trainer-verdict"
             className="heading-5"
@@ -77,21 +85,26 @@ export function Question({
               key={option.id}
               className={
                 option.id === exercise.correct_option_id
-                  ? "trainer-explanation is-best"
-                  : "trainer-explanation"
+                  ? "tile tile-sm trainer-explanation is-best"
+                  : "tile tile-sm trainer-explanation"
               }
             >
-              <p className="trainer-answer-label">
+              <p className="caption-3 muted">
                 {option.id === exercise.correct_option_id
                   ? "✓ Лучший вариант"
                   : "Другой вариант"}
                 {option.id === selected ? " · Ваш ответ" : ""}
               </p>
-              <p lang="en">{option.text}</p>
-              <p className="body-6">{option.explanation}</p>
+              <p lang="en" className="title-3">
+                {option.text}
+              </p>
+              <p className="body-6 muted">{option.explanation}</p>
             </div>
           ))}
-          <button className="btn btn-primary" onClick={onNext}>
+          <button
+            className="btn btn-primary button-md trainer-next"
+            onClick={onNext}
+          >
             {last ? "Результат темы" : "Следующее задание"}{" "}
             <span aria-hidden="true">→</span>
           </button>
