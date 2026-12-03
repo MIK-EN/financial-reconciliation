@@ -17,6 +17,7 @@ from english_for_developers.storage.models import (
 )
 
 EXPECTED_TABLES = {
+    "activity_events",
     "trainer_bundles",
     "trainer_settings",
     "auth_identities",

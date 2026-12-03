@@ -140,6 +140,8 @@ test("registration hides login in the result header and landing navigation", asy
   await page.getByLabel("Логин").fill(username);
   await page.getByLabel("Пароль").fill("correct horse 123");
   await page.getByRole("button", { name: "Создать аккаунт" }).click();
+  await expect(page).toHaveURL(/\/account$/);
+  await page.getByRole("button", { name: "Посмотреть результат" }).click();
   await expect(page.getByText(`Результат сохранён в аккаунте ${username}`)).toBeVisible();
 
   await expect(bannerLogin(page)).toHaveCount(0);

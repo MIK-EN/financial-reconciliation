@@ -9,6 +9,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import DBAPIError
 
+from english_for_developers.api.account_routes import router as account_router
 from english_for_developers.api.auth_routes import router as auth_router
 from english_for_developers.api.browser_routes import router as browser_router
 from english_for_developers.api.errors import ApiError
@@ -20,18 +21,23 @@ MAX_JSON_BODY_BYTES = 16 * 1024
 
 def _requires_no_store(request: Request) -> bool:
     return (
-        request.url.path.startswith("/api/v1/onboarding/")
-        and (
-            (request.method == "PUT" and request.url.path.endswith("/selection"))
-            or (request.method == "POST" and request.url.path.endswith("/claim"))
+        request.url.path.startswith("/api/v1/account/")
+        or (
+            request.url.path.startswith("/api/v1/onboarding/")
+            and (
+                (request.method == "PUT" and request.url.path.endswith("/selection"))
+                or (request.method == "POST" and request.url.path.endswith("/claim"))
+            )
         )
-    ) or request.url.path in {
-        "/api/v1/auth/register",
-        "/api/v1/auth/login",
-        "/api/v1/auth/logout",
-        "/api/v1/auth/telegram/nonce",
-        "/api/v1/auth/telegram",
-    }
+        or request.url.path
+        in {
+            "/api/v1/auth/register",
+            "/api/v1/auth/login",
+            "/api/v1/auth/logout",
+            "/api/v1/auth/telegram/nonce",
+            "/api/v1/auth/telegram",
+        }
+    )
 
 
 def create_app() -> FastAPI:
@@ -139,6 +145,7 @@ def create_app() -> FastAPI:
             response.headers["Cache-Control"] = "no-store"
         return response
 
+    app.include_router(account_router)
     app.include_router(auth_router)
     app.include_router(browser_router)
     app.include_router(trainer_router)

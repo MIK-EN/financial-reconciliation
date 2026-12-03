@@ -8,11 +8,14 @@ export function Question({
   last,
 }: {
   exercise: Exercise;
-  onAnswer: (id: string) => void;
+  onAnswer: (id: string, attemptId: string) => Promise<void>;
   onNext: () => void;
   last: boolean;
 }) {
   const [selected, setSelected] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const attempt = useRef({ id: crypto.randomUUID(), selected: "" });
   const [checked, setChecked] = useState(false);
   const feedback = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -28,14 +31,31 @@ export function Question({
       </div>
       <form
         className="stack-16 trainer-form"
-        onSubmit={(event) => {
+        onSubmit={async (event) => {
           event.preventDefault();
-          if (selected === null || checked) return;
-          onAnswer(selected);
-          setChecked(true);
+          if (selected === null || checked || saving) return;
+          if (attempt.current.selected !== selected)
+            attempt.current = { id: crypto.randomUUID(), selected };
+          setSaving(true);
+          setError(null);
+          try {
+            await onAnswer(selected, attempt.current.id);
+            setChecked(true);
+          } catch (caught) {
+            setError(
+              caught instanceof Error
+                ? caught.message
+                : "Не удалось сохранить ответ.",
+            );
+          } finally {
+            setSaving(false);
+          }
         }}
       >
-        <fieldset className="stack-12 trainer-options" disabled={checked}>
+        <fieldset
+          className="stack-12 trainer-options"
+          disabled={checked || saving}
+        >
           <legend lang="en" className="title-2">
             {exercise.prompt}
           </legend>
@@ -58,13 +78,18 @@ export function Question({
         {!checked && (
           <button
             className="btn btn-primary button-md"
-            disabled={selected === null}
+            disabled={selected === null || saving}
             type="submit"
           >
             Проверить ответ
           </button>
         )}
       </form>
+      {error && (
+        <p role="alert" className="message message-error body-6">
+          {error}
+        </p>
+      )}
       {checked && (
         <section
           className="stack-12 trainer-feedback"

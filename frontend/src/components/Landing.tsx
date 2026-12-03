@@ -1,4 +1,4 @@
-import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 
 import {
   ArrowRight,
@@ -18,6 +18,7 @@ interface LandingProps {
   busy: boolean;
   error: string | null;
   signedIn: boolean;
+  accountNavigation?: ReactNode;
   onStart: () => void;
   onLogin: () => void;
 }
@@ -231,7 +232,7 @@ function Demo() {
   );
 }
 
-export function Landing({ busy, error, signedIn, onStart, onLogin }: LandingProps) {
+export function Landing({ busy, error, signedIn, onStart, onLogin, accountNavigation }: LandingProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const taglineRef = useRef<HTMLParagraphElement>(null);
   const [origin, setOrigin] = useState<CtaOrigin>("hero");
@@ -277,7 +278,7 @@ export function Landing({ busy, error, signedIn, onStart, onLogin }: LandingProp
               Вопросы
             </a>
           </div>
-          {signedIn ? null : (
+          {signedIn ? accountNavigation : (
             <button
               className="btn btn-ghost btn-sm button-sm btn-telegram nav-login"
               aria-label="Войти через Telegram"

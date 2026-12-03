@@ -124,6 +124,34 @@ class AuthIdentity(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
+class ActivityEvent(Base):
+    __tablename__ = "activity_events"
+    __table_args__ = (
+        UniqueConstraint("user_id", "kind", "source_id"),
+        Index("ix_activity_events_user_time", "user_id", "created_at"),
+        CheckConstraint("kind IN ('login', 'onboarding', 'trainer')", name="kind_valid"),
+        CheckConstraint(
+            "(kind = 'trainer' AND content_version IS NOT NULL AND exercise_id IS NOT NULL "
+            "AND option_id IS NOT NULL AND correct IS NOT NULL) OR "
+            "(kind != 'trainer' AND content_version IS NULL AND exercise_id IS NULL "
+            "AND option_id IS NULL AND correct IS NULL)",
+            name="answer_fields_consistent",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    kind: Mapped[str] = mapped_column(String(16))
+    source_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    content_version: Mapped[str | None] = mapped_column(
+        ForeignKey("trainer_bundles.version", ondelete="RESTRICT")
+    )
+    exercise_id: Mapped[str | None] = mapped_column(String(128))
+    option_id: Mapped[str | None] = mapped_column(String(128))
+    correct: Mapped[bool | None] = mapped_column()
+
+
 class BrowserSession(Base):
     __tablename__ = "browser_sessions"
     __table_args__ = (

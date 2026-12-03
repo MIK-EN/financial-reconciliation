@@ -15,13 +15,22 @@ import {
   submitAnswer,
   updateSelection,
 } from "./api";
+import { AccountDashboard } from "./components/AccountDashboard";
 import { FlowShell, LoadingScreen } from "./components/FlowShell";
 import { Landing } from "./components/Landing";
 import { ResultScreen } from "./components/ResultScreen";
 import { TextStep } from "./components/TextStep";
-import { AccountForm, type AccountMode, type TelegramOption } from "./components/AccountForm";
+import {
+  AccountForm,
+  type AccountMode,
+  type TelegramOption,
+} from "./components/AccountForm";
 import { clearDraft } from "./draft";
-import { type TelegramAuthResult, loadTelegramLibrary, openTelegramPopup } from "./telegram";
+import {
+  type TelegramAuthResult,
+  loadTelegramLibrary,
+  openTelegramPopup,
+} from "./telegram";
 import type { AccountContext, Level, RunState } from "./types";
 
 function errorMessage(error: unknown): string {
@@ -43,11 +52,13 @@ function telegramErrorMessage(error: unknown): string {
     if (code === "identity_conflict") {
       return "Этот Telegram только что привязан к аккаунту. Нажмите «Войти через Telegram» ещё раз.";
     }
-    if (code === "already_authenticated") return "Вы уже вошли в аккаунт. Обновите страницу.";
+    if (code === "already_authenticated")
+      return "Вы уже вошли в аккаунт. Обновите страницу.";
     if (code === "telegram_unavailable") {
       return "Telegram сейчас недоступен. Попробуйте позже или войдите по логину и паролю.";
     }
-    if (error.status === 401) return "Не удалось подтвердить вход через Telegram. Попробуйте ещё раз.";
+    if (error.status === 401)
+      return "Не удалось подтвердить вход через Telegram. Попробуйте ещё раз.";
   }
   return errorMessage(error);
 }
@@ -62,9 +73,12 @@ type TelegramState =
       csrfToken: string;
     };
 
-type Screen = "home" | "flow";
+type Screen = "home" | "flow" | "account";
 
-function keepNewestRun(current: RunState | null, candidate: RunState): RunState {
+function keepNewestRun(
+  current: RunState | null,
+  candidate: RunState,
+): RunState {
   if (current?.id === candidate.id && current.revision > candidate.revision) {
     return current;
   }
@@ -114,7 +128,8 @@ export function App() {
         }
       } catch (caught) {
         if (cancelled) return;
-        const disabled = caught instanceof ApiRequestError && caught.status === 404;
+        const disabled =
+          caught instanceof ApiRequestError && caught.status === 404;
         setTelegram({ status: disabled ? "off" : "unavailable" });
       }
     }
@@ -136,7 +151,12 @@ export function App() {
         if (cancelled) return;
         setGuestCsrfToken(context.csrf_token);
         setAccount(context.account);
-        const runId = context.anonymous_run_id ?? context.account?.current_run_id ?? null;
+        if (window.location.pathname === "/account") {
+          setScreen("account");
+          if (context.account === null) setAccountMode("login");
+        }
+        const runId =
+          context.anonymous_run_id ?? context.account?.current_run_id ?? null;
         if (runId !== null) {
           restored = await getRun(runId);
         }
@@ -145,6 +165,11 @@ export function App() {
       }
       if (cancelled) return;
 
+      if (window.location.pathname === "/account") {
+        if (restored !== null) setRun(restored);
+        setLoading(false);
+        return;
+      }
       const isHomeEntry = window.history.state?.screen === "home";
       if (restored !== null) {
         setRun(restored);
@@ -166,13 +191,25 @@ export function App() {
 
   useEffect(() => {
     function handlePopState(event: PopStateEvent) {
-      setScreen(event.state?.screen === "flow" && hasRun ? "flow" : "home");
-      setAccountMode(null);
+      const next =
+        window.location.pathname === "/account"
+          ? "account"
+          : event.state?.screen === "flow" && hasRun
+            ? "flow"
+            : "home";
+      setScreen(next);
+      setAccountMode(next === "account" && account === null ? "login" : null);
     }
 
     window.addEventListener("popstate", handlePopState);
     return () => window.removeEventListener("popstate", handlePopState);
-  }, [hasRun]);
+  }, [hasRun, account]);
+
+  function openAccount() {
+    window.history.pushState({ screen: "account" }, "", "/account");
+    setScreen("account");
+    setAccountMode(null);
+  }
 
   function openFlow() {
     window.history.pushState({ screen: "flow" }, "", "/onboarding");
@@ -233,7 +270,10 @@ export function App() {
       if (caught instanceof ApiRequestError && caught.status === 409) {
         try {
           const restored = await getRun(submittedRun.id);
-          if (restored.status === "completed" || restored.step.id !== submittedRun.step.id) {
+          if (
+            restored.status === "completed" ||
+            restored.step.id !== submittedRun.step.id
+          ) {
             clearDraft(submittedRun);
           }
           setRun((current) => keepNewestRun(current, restored));
@@ -250,7 +290,9 @@ export function App() {
 
   async function handleSelection(level: Level) {
     if (run?.status !== "completed") return;
-    const csrfToken = run.saved_to_account ? account?.csrf_token : guestCsrfToken;
+    const csrfToken = run.saved_to_account
+      ? account?.csrf_token
+      : guestCsrfToken;
     if (csrfToken == null) return;
     const submittedRun = run;
     setBusy(true);
@@ -292,7 +334,7 @@ export function App() {
       });
       setAccount(registered);
       setGuestCsrfToken(null);
-      setAccountMode(null);
+      openAccount();
       const saved = await getRun(completedRun.id);
       setRun((current) => keepNewestRun(current, saved));
     } catch (caught) {
@@ -314,11 +356,10 @@ export function App() {
       }
       const loggedIn = await loginAccount(token, { username, password });
       setAccount(loggedIn);
-      setAccountMode(null);
+      openAccount();
       if (run === null && loggedIn.current_run_id !== null) {
         const restored = await getRun(loggedIn.current_run_id);
         setRun((current) => keepNewestRun(current, restored));
-        openFlow();
       }
     } catch (caught) {
       setAccountError(errorMessage(caught));
@@ -336,14 +377,18 @@ export function App() {
     });
   }
 
-  async function finishTelegramSignIn(result: TelegramAuthResult, csrfToken: string) {
+  async function finishTelegramSignIn(
+    result: TelegramAuthResult,
+    csrfToken: string,
+  ) {
     if (result.id_token === undefined) {
       if (result.error !== "popup_closed") {
         setAccountError("Telegram не подтвердил вход. Попробуйте ещё раз.");
       }
       return;
     }
-    const guestRun = run?.status === "completed" && !run.saved_to_account ? run : null;
+    const guestRun =
+      run?.status === "completed" && !run.saved_to_account ? run : null;
     setBusy(true);
     setAccountError(null);
     try {
@@ -352,7 +397,7 @@ export function App() {
         run_id: guestRun?.id ?? null,
       });
       setAccount(signedIn);
-      setAccountMode(null);
+      openAccount();
       if (guestRun !== null) {
         // A new Telegram account claims the run and revokes the guest session;
         // an existing account leaves the guest run for an explicit claim.
@@ -364,7 +409,6 @@ export function App() {
       } else if (run === null && signedIn.current_run_id !== null) {
         const restored = await getRun(signedIn.current_run_id);
         setRun((current) => keepNewestRun(current, restored));
-        openFlow();
       }
     } catch (caught) {
       setAccountError(telegramErrorMessage(caught));
@@ -388,7 +432,7 @@ export function App() {
     try {
       await logoutAccount(account.csrf_token);
       setAccount(null);
-      setAccountMode(null);
+      handleHome();
       if (run?.status === "completed" && run.saved_to_account) {
         setRun(null);
         window.history.replaceState({ screen: "home" }, "", "/");
@@ -401,13 +445,32 @@ export function App() {
     }
   }
 
+  async function handleOpenResult() {
+    if (account?.current_run_id == null) return;
+    setBusy(true);
+    setError(null);
+    try {
+      setRun(await getRun(account.current_run_id));
+      openFlow();
+    } catch (caught) {
+      setError(errorMessage(caught));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function handleClaim() {
-    if (run?.status !== "completed" || account === null || run.saved_to_account) return;
+    if (run?.status !== "completed" || account === null || run.saved_to_account)
+      return;
     const guestRun = run;
     setBusy(true);
     setError(null);
     try {
-      const saved = await claimRun(guestRun.id, account.csrf_token, guestRun.revision);
+      const saved = await claimRun(
+        guestRun.id,
+        account.csrf_token,
+        guestRun.revision,
+      );
       setRun((current) => keepNewestRun(current, saved));
       setAccount({ ...account, current_run_id: guestRun.id });
       setGuestCsrfToken(null);
@@ -421,7 +484,10 @@ export function App() {
   if (loading) {
     return <LoadingScreen />;
   }
-  if (accountMode === "login" && (screen === "home" || run === null || run.status === "active")) {
+  if (
+    accountMode === "login" &&
+    (screen !== "flow" || run === null || run.status === "active")
+  ) {
     return (
       <FlowShell busy={busy} onHome={handleHome}>
         <AccountForm
@@ -429,10 +495,59 @@ export function App() {
           busy={busy}
           error={accountError}
           onSubmit={handleLogin}
-          onCancel={() => setAccountMode(null)}
+          onCancel={() =>
+            screen === "account" ? handleHome() : setAccountMode(null)
+          }
           telegram={telegramOption}
         />
       </FlowShell>
+    );
+  }
+  const accountNavigation =
+    account !== null ? (
+      <nav
+        aria-label="Аккаунт"
+        style={{ display: "flex", alignItems: "center", gap: 16 }}
+      >
+        <a
+          href="/account"
+          onClick={(event) => {
+            event.preventDefault();
+            openAccount();
+          }}
+        >
+          Кабинет
+        </a>
+        <button
+          type="button"
+          className="btn btn-ghost btn-sm"
+          disabled={busy}
+          onClick={() => void handleLogout()}
+        >
+          Выйти
+        </button>
+      </nav>
+    ) : null;
+  if (screen === "account" && account !== null) {
+    return (
+      <AccountDashboard
+        account={account}
+        busy={busy}
+        error={error}
+        onHome={handleHome}
+        onStart={() => void handleStart()}
+        onResult={() => void handleOpenResult()}
+        onContinue={
+          run && (run.status === "active" || !run.saved_to_account)
+            ? openFlow
+            : undefined
+        }
+        onLogout={() => void handleLogout()}
+        onExpired={() => {
+          setAccount(null);
+          openLogin();
+        }}
+      />
     );
   }
   if (screen === "home" || run === null) {
@@ -443,14 +558,22 @@ export function App() {
         signedIn={account !== null}
         onStart={() => void handleStart()}
         onLogin={openLogin}
+        accountNavigation={accountNavigation}
       />
     );
   }
-  const headerAction = account === null && accountMode === null ? (
-    <button className="btn btn-ghost btn-sm button-sm" type="button" onClick={openLogin}>
-      Войти
-    </button>
-  ) : null;
+  const headerAction =
+    account === null && accountMode === null ? (
+      <button
+        className="btn btn-ghost btn-sm button-sm"
+        type="button"
+        onClick={openLogin}
+      >
+        Войти
+      </button>
+    ) : (
+      accountNavigation
+    );
   if (run.status === "active") {
     return (
       <TextStep
@@ -492,7 +615,6 @@ export function App() {
         setAccountMode("register");
       }}
       onLogin={openLogin}
-      onLogout={() => void handleLogout()}
       onClaim={() => void handleClaim()}
       onDismissAccountOffer={() => {
         setAccountOfferDismissed(true);
