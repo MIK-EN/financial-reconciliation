@@ -1,9 +1,11 @@
 """Verify Telegram Login ID tokens and extract their subject and nonce."""
 
+import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
+from urllib.error import HTTPError, URLError
 
 import jwt
 from jwt import PyJWKClient
@@ -16,6 +18,7 @@ MAX_CLAIM_LENGTH = 128
 KeyResolver = Callable[[str], Any]
 
 _INVALID_TOKEN_MESSAGE = "Telegram token is invalid"
+_logger = logging.getLogger(__name__)
 
 
 class TelegramTokenInvalid(Exception):
@@ -53,7 +56,19 @@ class TelegramTokenVerifier:
 
         try:
             key = self._key_resolver(id_token)
-        except jwt.PyJWKClientConnectionError:
+        except jwt.PyJWKClientConnectionError as exc:
+            cause = exc.__cause__
+            reason = cause.reason if isinstance(cause, URLError) else cause
+            # Exception text/tracebacks can contain proxy credentials or tokens.
+            # Only emit types and the numeric HTTP status from the network layer.
+            _logger.warning(
+                "telegram_jwks_unavailable error_type=%s cause_type=%s "
+                "reason_type=%s http_status=%s",
+                type(exc).__name__,
+                type(cause).__name__ if cause is not None else "-",
+                type(reason).__name__ if reason is not None else "-",
+                cause.code if isinstance(cause, HTTPError) else "-",
+            )
             raise TelegramUnavailable("Telegram signing keys are unavailable") from None
         except jwt.PyJWTError:
             raise TelegramTokenInvalid(_INVALID_TOKEN_MESSAGE) from None

@@ -50,6 +50,98 @@ curl -s -o /dev/null -w "%{http_code} %{time_total}s\n" --max-time 15 https://oa
 
 Ожидается `200`. Без доступа вход через Telegram отвечает `503 telegram_unavailable`, вход по паролю работает. CSP в `deploy/nginx.conf` разрешает `https://oauth.telegram.org` в `script-src` и `connect-src`; заголовок `Cross-Origin-Opener-Policy: same-origin` добавлять нельзя — он рвёт связь со всплывающим окном. Лимиты: `/api/v1/auth/telegram` — общий с логином `auth_zone`, `/api/v1/auth/telegram/nonce` — `start_zone`.
 
+### Диагностика `503 telegram_unavailable` на VPS
+
+Успешный запрос с хоста не доказывает доступ из контейнера. Выполните команды
+на VPS под пользователем с доступом к Docker. Они не выводят значения env,
+токены или содержимое JWKS; `.env.production` открывать не требуется.
+
+1. Найдите работающий backend и после повторной попытки входа проверьте логи:
+
+```bash
+backend_id=$(docker ps -q --filter label=com.docker.compose.project=english-for-developers-prod --filter label=com.docker.compose.service=backend)
+test -n "$backend_id" || { echo 'Backend не запущен'; exit 1; }
+docker inspect --format 'image={{.Config.Image}} id={{.Image}}' "$backend_id"
+docker logs --since 15m --timestamps "$backend_id" 2>&1 | grep -E 'telegram_jwks_unavailable|telegram_unavailable'
+```
+
+После установки версии с диагностикой перед ответом 503 появляется WARNING:
+
+```text
+telegram_jwks_unavailable error_type=PyJWKClientConnectionError cause_type=URLError reason_type=gaierror http_status=-
+```
+
+Это пример DNS-ошибки. Лог содержит только типы исключений и HTTP-статус;
+полный текст ошибки и traceback намеренно не записываются, поскольку в них
+могут оказаться адреса прокси с паролями. На старой версии будет только строка
+запроса с `error_code=telegram_unavailable`.
+
+2. Проверьте TLS, DNS и тот же клиент PyJWT внутри работающего backend:
+
+```bash
+docker exec -i "$backend_id" python - <<'PY'
+import os
+import socket
+import ssl
+import time
+from urllib.error import HTTPError, URLError
+
+from jwt import PyJWKClient, PyJWKClientConnectionError
+from english_for_developers.accounts.telegram import TELEGRAM_JWKS_URL
+
+paths = ssl.get_default_verify_paths()
+print("ca_file_available", bool(paths.cafile), "ca_directory_available", bool(paths.capath))
+print("ca_certificates_loaded", len(ssl.create_default_context().get_ca_certs()))
+for name in ("https_proxy", "HTTPS_PROXY", "http_proxy", "HTTP_PROXY",
+             "no_proxy", "NO_PROXY", "SSL_CERT_FILE", "SSL_CERT_DIR"):
+    print(name, "set" if os.environ.get(name) else "unset")
+try:
+    addresses = socket.getaddrinfo("oauth.telegram.org", 443, type=socket.SOCK_STREAM)
+    print("dns", "ok", "addresses", len(addresses))
+except OSError as exc:
+    print("dns", type(exc).__name__)
+
+for timeout in (5, 15):
+    started = time.monotonic()
+    try:
+        data = PyJWKClient(TELEGRAM_JWKS_URL, timeout=timeout).fetch_data()
+        print("jwks", "ok", "keys", len(data["keys"]), "timeout", timeout)
+    except PyJWKClientConnectionError as exc:
+        cause = exc.__cause__
+        reason = cause.reason if isinstance(cause, URLError) else cause
+        print("jwks", type(exc).__name__, "cause", type(cause).__name__,
+              "reason", type(reason).__name__,
+              "http_status", cause.code if isinstance(cause, HTTPError) else "-")
+    except Exception as exc:
+        print("jwks", "unexpected", type(exc).__name__)
+    print("elapsed_seconds", round(time.monotonic() - started, 2))
+PY
+```
+
+3. Интерпретация и действия владельца сервера:
+
+| Результат | Что проверять |
+| --- | --- |
+| `gaierror` | DNS контейнера и Docker daemon; сравнить с запросом с хоста выше. |
+| `SSLCertVerificationError` | CA bundle в работающем образе, системное время, сертификат HTTPS-прокси. Официальный `python:3.13-slim` уже устанавливает `ca-certificates`; проверить именно запущенный образ. Проверку TLS не отключать. |
+| `TimeoutError`, `ConnectionRefusedError`, другой `OSError` | Исходящий TCP/443, маршрутизацию, firewall VPS/Docker и доступность прокси. |
+| `HTTPError`, статус `403`/`407`/`429`/`5xx` | Отказ Telegram или промежуточного прокси, авторизацию прокси, лимиты или временный сбой. |
+| При 5 с `TimeoutError`, при 15 с успех | Повторить замер: возможна медленная сеть. Это основание обсуждать таймаут, но ещё не доказательство причины исходного сбоя. DNS может занять больше указанного таймаута. |
+| Оба запроса успешны | Текущий доступ исправен; сопоставить время сбоя, логи и версию запущенного backend. Повторить вход с новым nonce. |
+| `unexpected` | Получение или разбор JWKS завершились другой ошибкой; передать тип исключения разработчику. |
+
+Нулевой `ca_certificates_loaded` сам по себе не доказывает отсутствие CA:
+OpenSSL может загружать сертификаты из `ca_directory` только при TLS-запросе.
+
+PyJWT использует стандартный `urllib`, который поддерживает proxy env. Переменные
+хоста и значения из `--env-file` не попадают в контейнер автоматически:
+production Compose сейчас явно их не передаёт. Если для этого VPS требуется
+прокси, владелец должен настроить его передачу backend и проверить `NO_PROXY`
+для внутренних адресов. Значения с учётными данными в отчёт не включать.
+В отчёт достаточно приложить UTC-время попытки, безопасную строку WARNING,
+результаты команд и версию образа. Автоматически менять сеть, TLS или таймаут
+без этих данных не следует.
+
 ## Порядок релиза
 
 Порядок одинаков для первого запуска и каждого релиза. Перед миграцией снимите свежую резервную копию (раздел «Резервное копирование»): откат схемы делается восстановлением, а не `alembic downgrade`.
