@@ -368,28 +368,74 @@ def test_rejects_invalid_browser_without_changes(
     assert _snapshot(test_engine) == before
 
 
-@pytest.mark.parametrize("with_run", [False], ids=["without-run"])
-def test_rejects_unknown_identity_without_consuming_nonce(
+@pytest.mark.parametrize("guest_state", ["idle", "active", "completed"])
+@pytest.mark.parametrize("explicit_null", [False, True], ids=["omitted-run", "null-run"])
+def test_registers_unknown_identity_without_onboarding_requirement(
     telegram_client: TestClient,
     test_engine: Engine,
     private_key: rsa.RSAPrivateKey,
-    with_run: bool,
+    guest_state: str,
+    explicit_null: bool,
 ) -> None:
-    if with_run:
-        headers, completed = registration._complete(telegram_client)
-        body = {"run_id": completed["id"]}
+    guest_run = None
+    if guest_state == "completed":
+        headers, guest_run = registration._complete(telegram_client)
     else:
         headers = registration.flow._mutation_headers(telegram_client)
-        body = {}
+    if guest_state == "active":
+        started = telegram_client.post("/api/v1/onboarding", headers=headers, json={})
+        assert started.status_code == 201
+        guest_run = started.json()
+    guest_token = telegram_client.cookies[GUEST_COOKIE]
     nonce = _issue_nonce(telegram_client, headers)
-    body["id_token"] = _sign_token(private_key, nonce)
+    payload = {"id_token": _sign_token(private_key, nonce)}
+    if explicit_null:
+        payload["run_id"] = None
+
+    response = telegram_client.post(SIGNIN_PATH, headers=headers, json=payload)
+
+    assert response.status_code == 201
+    account = response.json()
+    assert account["username"] is None and account["current_run_id"] is None
+    auth_token = response.cookies[AUTH_COOKIE]
+    assert auth_token != guest_token
+    assert response.headers["cache-control"] == "no-store"
+    with Session(test_engine) as db:
+        user = db.scalars(select(User)).one()
+        identity = db.scalars(select(AuthIdentity)).one()
+        assert str(user.id) == account["user_id"] and identity.user_id == user.id
+        assert identity.provider == "telegram" and identity.subject == SUBJECT
+        assert user.username is None and user.password_hash is None
+        assert user.current_run_id is None
+        guest = _session(db, guest_token)
+        assert guest.revoked_at is None and guest.telegram_nonce_hash is None
+        assert guest.telegram_nonce_expires_at is None
+        auth = _session(db, auth_token)
+        assert auth.kind == "authenticated" and auth.user_id == user.id
+        assert auth.csrf_secret == account["csrf_token"]
+        runs = list(db.scalars(select(OnboardingRun)))
+        assert len(runs) == (0 if guest_run is None else 1)
+        if runs:
+            assert runs[0].user_id is None and runs[0].claimed_at is None
+            assert runs[0].revision == guest_run["revision"]
+    context = telegram_client.get("/api/v1/context").json()
+    assert context["account"] == account
+    assert context["anonymous_run_id"] == (guest_run["id"] if guest_run else None)
     before = _snapshot(test_engine)
-
-    response = telegram_client.post(SIGNIN_PATH, headers=headers, json=body)
-
-    assert response.status_code == 409
-    assert response.json()["code"] == "registration_conflict"
+    replay = telegram_client.post(SIGNIN_PATH, headers=headers, json=payload)
+    assert replay.status_code == 401
     assert _snapshot(test_engine) == before
+
+    telegram_client.cookies.clear()
+    headers = registration.flow._mutation_headers(telegram_client)
+    nonce = _issue_nonce(telegram_client, headers)
+    recovered = telegram_client.post(
+        SIGNIN_PATH, headers=headers, json={"id_token": _sign_token(private_key, nonce)}
+    )
+    assert recovered.status_code == 200 and recovered.json()["user_id"] == account["user_id"]
+    with Session(test_engine) as db:
+        assert len(list(db.scalars(select(User)))) == 1
+        assert len(list(db.scalars(select(AuthIdentity)))) == 1
 
 
 @pytest.mark.parametrize(
