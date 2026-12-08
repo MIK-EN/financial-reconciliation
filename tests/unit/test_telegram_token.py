@@ -1,6 +1,7 @@
 import gzip
 import json
 import logging
+import os
 import socket
 import ssl
 from datetime import UTC, datetime
@@ -369,3 +370,21 @@ def test_resolver_reads_gzipped_telegram_keys(monkeypatch, private_key, payload)
     assert verifier.verify(token, NOW) == TelegramClaims(SUBJECT, NONCE)
     assert verifier.verify(token, NOW) == TelegramClaims(SUBJECT, NONCE)
     assert calls == [TELEGRAM_JWKS_URL]
+
+
+def test_delivered_keys_verify_offline_then_expire(monkeypatch, tmp_path, private_key, payload):
+    jwk = json.loads(jwt.algorithms.RSAAlgorithm.to_jwk(private_key.public_key()))
+    path = tmp_path / "jwks.json"
+    path.write_text(json.dumps({"keys": [jwk | {"kid": "offline"}]}))
+    monkeypatch.setenv("TELEGRAM_JWKS_FILE", str(path))
+
+    def unreachable(*args, **kwargs):
+        raise httpx.ConnectError("unreachable")
+
+    monkeypatch.setattr(httpx, "get", unreachable)
+    token = jwt.encode(payload, private_key, algorithm="RS256", headers={"kid": "offline"})
+    verifier = TelegramTokenVerifier(CLIENT_ID, make_jwks_resolver())
+    assert verifier.verify(token, NOW) == TelegramClaims(SUBJECT, NONCE)
+    os.utime(path, (0, 0))
+    with pytest.raises(TelegramUnavailable):
+        TelegramTokenVerifier(CLIENT_ID, make_jwks_resolver()).verify(token, NOW)
