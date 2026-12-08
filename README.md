@@ -38,7 +38,7 @@ uv создаёт `.venv` и устанавливает зависимости �
 После подготовки PostgreSQL и импорта контента запустите backend из корня:
 
 ```bash
-EXPECTED_ORIGIN=http://127.0.0.1:5173 uv run --locked uvicorn english_for_developers.app:create_app --factory --host 127.0.0.1 --port 8000
+EXPECTED_ORIGIN=http://127.0.0.1:5173 uv run --locked --env-file .env uvicorn english_for_developers.app:create_app --factory --host 127.0.0.1 --port 8000
 ```
 
 В другом терминале запустите frontend:

@@ -37,7 +37,7 @@ docker compose --env-file .env.production -f deploy/compose.production.yaml conf
 
 Используется Telegram OpenID Connect во всплывающем окне (design §9.1). Настройка бота в @BotFather → бот → **Login Widget** → **Switch to OpenID Connect Login**:
 
-- **Redirect URIs**: `https://<DOMAIN>/` — со слешем: библиотека передаёт адрес страницы (origin + путь), а сайт открывается по `/`. Для локальной разработки — `http://127.0.0.1:5173/`.
+- **Redirect URIs**: `https://<DOMAIN>/` — со слешем: добавьте также `https://<DOMAIN>/account` и `https://<DOMAIN>/onboarding`. Библиотека передаёт адрес текущей страницы: вход открывается с главной, а регистрация — со страницы результата. Локально добавьте `http://127.0.0.1:5173/`, `http://127.0.0.1:5173/account` и `http://127.0.0.1:5173/onboarding`.
 - **Trusted Origins**: `https://<DOMAIN>` и при необходимости `http://127.0.0.1:5173`.
 - **Signing Algorithm**: `RS256` — другие алгоритмы backend отклоняет.
 - **Client ID** → `TELEGRAM_CLIENT_ID` в `.env.production` (локально — в `.env`). **Client Secret** не нужен и в проект не записывается.

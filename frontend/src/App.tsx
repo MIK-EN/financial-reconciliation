@@ -492,6 +492,10 @@ export function App() {
       <FlowShell busy={busy} onHome={handleHome}>
         <AccountForm
           mode="login"
+          onStartRegistration={() => {
+            setAccountMode(null);
+            void handleStart();
+          }}
           busy={busy}
           error={accountError}
           onSubmit={handleLogin}

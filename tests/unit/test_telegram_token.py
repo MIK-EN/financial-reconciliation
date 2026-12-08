@@ -1,10 +1,12 @@
+import gzip
+import json
 import logging
 import socket
 import ssl
 from datetime import UTC, datetime
 from types import SimpleNamespace
-from urllib.error import HTTPError, URLError
 
+import httpx
 import jwt
 import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
@@ -242,11 +244,11 @@ def test_make_jwks_resolver_constructs_and_reuses_one_client(
             requested_tokens.append(token)
             return SimpleNamespace(key=public_key)
 
-    monkeypatch.setattr(telegram, "PyJWKClient", FakePyJWKClient)
+    monkeypatch.setattr(telegram, "TelegramJWKClient", FakePyJWKClient)
 
     resolver = make_jwks_resolver(*args, **kwargs)
 
-    expected_constructions = [(expected_uri, True, 3600, expected_timeout)]
+    expected_constructions = [(expected_uri, False, 3600, expected_timeout)]
     assert constructions == expected_constructions
     assert resolver("tok") is public_key
     assert resolver("tok") is public_key
@@ -257,27 +259,31 @@ def test_make_jwks_resolver_constructs_and_reuses_one_client(
 @pytest.mark.parametrize(
     ("network_error", "cause_type", "reason_type", "http_status"),
     [
-        (URLError(socket.gaierror(-2, "SECRET-DNS")), "URLError", "gaierror", "-"),
+        (socket.gaierror(-2, "SECRET-DNS"), "ConnectError", "gaierror", "-"),
         (
-            URLError(ssl.SSLCertVerificationError(1, "SECRET-CERT")),
-            "URLError",
+            ssl.SSLCertVerificationError(1, "SECRET-CERT"),
+            "ConnectError",
             "SSLCertVerificationError",
             "-",
         ),
         (
-            URLError(ConnectionRefusedError(111, "SECRET-PROXY")),
-            "URLError",
+            ConnectionRefusedError(111, "SECRET-PROXY"),
+            "ConnectError",
             "ConnectionRefusedError",
             "-",
         ),
-        (TimeoutError("SECRET-TIMEOUT"), "TimeoutError", "TimeoutError", "-"),
+        (httpx.ReadTimeout("SECRET-TIMEOUT"), "ReadTimeout", "ReadTimeout", "-"),
         (
-            HTTPError("https://user:SECRET-URL@example.invalid", 403, "SECRET-HTTP", None, None),
-            "HTTPError",
-            "str",
+            httpx.HTTPStatusError(
+                "SECRET-HTTP",
+                request=httpx.Request("GET", "https://example.invalid"),
+                response=httpx.Response(403),
+            ),
+            "HTTPStatusError",
+            "HTTPStatusError",
             "403",
         ),
-        (URLError("https://user:SECRET-PROXY@example.invalid"), "URLError", "str", "-"),
+        (httpx.ProxyError("SECRET-PROXY"), "ProxyError", "ProxyError", "-"),
     ],
     ids=["dns", "certificate", "connection-refused", "timeout", "http", "proxy-text"],
 )
@@ -292,9 +298,11 @@ def test_jwks_failure_logs_safe_network_diagnostics(
     http_status: str,
 ) -> None:
     def fail_request(*args: object, **kwargs: object) -> None:
+        if isinstance(network_error, OSError):
+            raise httpx.ConnectError("SECRET-CONNECTION") from network_error
         raise network_error
 
-    monkeypatch.setattr("urllib.request.OpenerDirector.open", fail_request)
+    monkeypatch.setattr(httpx, "get", fail_request)
     verifier = TelegramTokenVerifier(CLIENT_ID, make_jwks_resolver())
     token = jwt.encode(payload, private_key, algorithm="RS256", headers={"kid": "SECRET-KID"})
 
@@ -339,3 +347,25 @@ def test_invalid_token_does_not_log_a_jwks_outage(caplog: pytest.LogCaptureFixtu
         verifier.verify("SECRET-MALFORMED", NOW)
 
     assert not [record for record in caplog.records if record.name == telegram.__name__]
+
+
+def test_resolver_reads_gzipped_telegram_keys(monkeypatch, private_key, payload):
+    jwk = json.loads(jwt.algorithms.RSAAlgorithm.to_jwk(private_key.public_key()))
+    body = gzip.compress(json.dumps({"keys": [jwk | {"kid": "telegram-key"}]}).encode())
+    calls = []
+
+    def fetch(url, **kwargs):
+        calls.append(url)
+        return httpx.Response(
+            200,
+            headers={"Content-Encoding": "gzip"},
+            content=body,
+            request=httpx.Request("GET", url),
+        )
+
+    monkeypatch.setattr(httpx, "get", fetch)
+    verifier = TelegramTokenVerifier(CLIENT_ID, make_jwks_resolver())
+    token = jwt.encode(payload, private_key, algorithm="RS256", headers={"kid": "telegram-key"})
+    assert verifier.verify(token, NOW) == TelegramClaims(SUBJECT, NONCE)
+    assert verifier.verify(token, NOW) == TelegramClaims(SUBJECT, NONCE)
+    assert calls == [TELEGRAM_JWKS_URL]

@@ -11,7 +11,7 @@ export interface TelegramAuthResult {
 
 interface TelegramLoginApi {
   auth(
-    options: { client_id: string; nonce: string; scope: string[]; lang: string },
+    options: { client_id: number; nonce: string; scope: string[]; lang: string },
     callback: (result: TelegramAuthResult) => void,
   ): void;
 }
@@ -52,5 +52,5 @@ export function openTelegramPopup(
   nonce: string,
   onResult: (result: TelegramAuthResult) => void,
 ): void {
-  api.auth({ client_id: clientId, nonce, scope: [], lang: "ru" }, onResult);
+  api.auth({ client_id: Number(clientId), nonce, scope: [], lang: "ru" }, onResult);
 }

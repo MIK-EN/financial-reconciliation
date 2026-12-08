@@ -105,7 +105,7 @@ test("saving the result through Telegram sends the token, nonce and run", async 
   expect(signInBody!.id_token).toBe("e2e-id-token");
   expect(signInBody!.run_id).toMatch(/^[0-9a-f-]{36}$/);
   expect(await page.evaluate(() => (window as any).__telegramOptions)).toEqual({
-    client_id: "123456789",
+    client_id: 123456789,
     nonce: "e2e-nonce-1",
     scope: [],
     lang: "ru",
@@ -134,9 +134,8 @@ test("unknown Telegram account on the login screen explains the next step", asyn
     "Аккаунта с этим Telegram пока нет",
   );
   await expect.poll(telegram.nonceRequests).toBe(2);
-  await expect(
-    page.getByRole("button", { name: "Войти через Telegram" }),
-  ).toBeEnabled();
+  await page.getByRole("button", { name: "Пройти подбор и зарегистрироваться" }).click();
+  await expect(page.getByRole("button", { name: "file", exact: true }).first()).toBeVisible();
 });
 
 test("closing the Telegram popup leaves the form without an error", async ({
