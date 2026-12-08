@@ -5,8 +5,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
-from urllib.error import HTTPError, URLError
 
+import httpx
 import jwt
 from jwt import PyJWKClient
 
@@ -35,8 +35,23 @@ class TelegramClaims:
     nonce: str
 
 
+class TelegramJWKClient(PyJWKClient):
+    """Use a transport that decodes Telegram's gzip-encoded JWKS responses."""
+
+    def fetch_data(self) -> dict[str, Any]:
+        try:
+            response = httpx.get(self.uri, timeout=self.timeout)
+            response.raise_for_status()
+            payload = response.json()
+        except (httpx.HTTPError, ValueError) as exc:
+            raise jwt.PyJWKClientConnectionError("Could not read Telegram signing keys") from exc
+        if not isinstance(payload, dict) or not isinstance(payload.get("keys"), list):
+            raise jwt.PyJWKClientConnectionError("Invalid Telegram key set")
+        return payload
+
+
 def make_jwks_resolver(url: str = TELEGRAM_JWKS_URL, timeout: float = 5.0) -> KeyResolver:
-    client = PyJWKClient(url, cache_keys=True, lifespan=3600, timeout=timeout)
+    client = TelegramJWKClient(url, cache_keys=False, lifespan=3600, timeout=timeout)
 
     def resolve(token: str) -> Any:
         return client.get_signing_key_from_jwt(token).key
@@ -58,7 +73,12 @@ class TelegramTokenVerifier:
             key = self._key_resolver(id_token)
         except jwt.PyJWKClientConnectionError as exc:
             cause = exc.__cause__
-            reason = cause.reason if isinstance(cause, URLError) else cause
+            reason = cause
+            while reason is not None and reason.__cause__ is not None:
+                reason = reason.__cause__
+            status = (
+                cause.response.status_code if isinstance(cause, httpx.HTTPStatusError) else None
+            )
             # Exception text/tracebacks can contain proxy credentials or tokens.
             # Only emit types and the numeric HTTP status from the network layer.
             _logger.warning(
@@ -67,7 +87,7 @@ class TelegramTokenVerifier:
                 type(exc).__name__,
                 type(cause).__name__ if cause is not None else "-",
                 type(reason).__name__ if reason is not None else "-",
-                cause.code if isinstance(cause, HTTPError) else "-",
+                status if status is not None else "-",
             )
             raise TelegramUnavailable("Telegram signing keys are unavailable") from None
         except jwt.PyJWTError:
