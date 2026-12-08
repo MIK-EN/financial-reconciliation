@@ -47,7 +47,7 @@ function telegramErrorMessage(error: unknown): string {
   if (error instanceof ApiRequestError) {
     const code = error.body?.code;
     if (code === "registration_conflict") {
-      return "Аккаунта с этим Telegram пока нет. Пройдите подбор сложности и сохраните результат через Telegram.";
+      return "Не удалось сохранить результат. Повторите вход или попробуйте без сохранения результата.";
     }
     if (code === "identity_conflict") {
       return "Этот Telegram только что привязан к аккаунту. Нажмите «Войти через Telegram» ещё раз.";
@@ -492,10 +492,6 @@ export function App() {
       <FlowShell busy={busy} onHome={handleHome}>
         <AccountForm
           mode="login"
-          onStartRegistration={() => {
-            setAccountMode(null);
-            void handleStart();
-          }}
           busy={busy}
           error={accountError}
           onSubmit={handleLogin}

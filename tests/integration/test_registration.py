@@ -18,8 +18,11 @@ registration_client = flow.onboarding_client
 PASSWORD = "synthetic password for tests"
 
 
-def _complete(client: TestClient) -> tuple[dict[str, str], dict]:
-    headers = flow._mutation_headers(client)
+def _complete(
+    client: TestClient, headers: dict[str, str] | None = None
+) -> tuple[dict[str, str], dict]:
+    if headers is None:
+        headers = flow._mutation_headers(client)
     run = client.post("/api/v1/onboarding", headers=headers, json={}).json()
     for mode, words in [("unknown_words", ["w1", "w2", "w3"]), ("all_known", [])]:
         result = client.post(

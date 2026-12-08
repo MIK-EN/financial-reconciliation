@@ -29,20 +29,6 @@ def test_first_signin_claims_run_and_recovers_through_login(
     guest_token = telegram_client.cookies[signin.GUEST_COOKIE]
     nonce = signin._issue_nonce(telegram_client, headers)
     token = signin._sign_token(private_key, nonce)
-    before = signin._snapshot(test_engine)
-
-    missing_run = telegram_client.post(
-        signin.SIGNIN_PATH, headers=headers, json={"id_token": token}
-    )
-
-    assert missing_run.status_code == 409
-    assert missing_run.json()["code"] == "registration_conflict"
-    assert signin._snapshot(test_engine) == before
-    with Session(test_engine) as db:
-        guest = signin._session(db, guest_token)
-        assert guest.telegram_nonce_hash == hash_session_token(nonce)
-        assert guest.telegram_nonce_expires_at is not None
-
     request_body = {"id_token": token, "run_id": state["id"]}
     created = telegram_client.post(signin.SIGNIN_PATH, headers=headers, json=request_body)
 
@@ -102,12 +88,14 @@ def test_first_signin_claims_run_and_recovers_through_login(
         assert str(db.scalars(select(AuthIdentity)).one().user_id) == body["user_id"]
 
 
+@pytest.mark.parametrize("with_run", [False, True], ids=["without-run", "with-run"])
 @pytest.mark.parametrize("auth_state", ["active", "expired", "revoked"])
 def test_first_signin_checks_existing_auth_cookie(
     telegram_client: TestClient,
     test_engine: Engine,
     private_key: rsa.RSAPrivateKey,
     auth_state: str,
+    with_run: bool,
 ) -> None:
     headers, state = registration._complete(telegram_client)
     registered = registration._register(telegram_client, headers, state)
@@ -129,7 +117,10 @@ def test_first_signin_checks_existing_auth_cookie(
     response = telegram_client.post(
         signin.SIGNIN_PATH,
         headers=headers,
-        json={"id_token": signin._sign_token(private_key, nonce), "run_id": state["id"]},
+        json={
+            "id_token": signin._sign_token(private_key, nonce),
+            "run_id": state["id"] if with_run else None,
+        },
     )
 
     if auth_state == "active":
@@ -139,7 +130,7 @@ def test_first_signin_checks_existing_auth_cookie(
     else:
         assert response.status_code == 201
         assert response.json()["user_id"] != registered.json()["user_id"]
-        assert response.json()["current_run_id"] == state["id"]
+        assert response.json()["current_run_id"] == (state["id"] if with_run else None)
 
 
 def test_first_signin_rejects_incomplete_foreign_and_missing_runs(
@@ -189,11 +180,13 @@ def test_first_signin_rejects_expired_run_with_valid_guest(
     assert signin._snapshot(test_engine) == before
 
 
+@pytest.mark.parametrize("with_run", [False, True], ids=["without-run", "with-run"])
 def test_concurrent_first_signins_have_one_atomic_winner(
     telegram_client: TestClient,
     test_engine: Engine,
     private_key: rsa.RSAPrivateKey,
     monkeypatch: pytest.MonkeyPatch,
+    with_run: bool,
 ) -> None:
     ready = Barrier(2, timeout=10)
     backend_pids: Queue[int] = Queue()
@@ -237,7 +230,7 @@ def test_concurrent_first_signins_have_one_atomic_winner(
                         headers=headers,
                         json={
                             "id_token": signin._sign_token(private_key, nonce),
-                            "run_id": state["id"],
+                            "run_id": state["id"] if with_run else None,
                         },
                     )
                     for client, (headers, state), nonce in zip(
@@ -268,8 +261,9 @@ def test_concurrent_first_signins_have_one_atomic_winner(
             assert auth.user_id == user.id
             assert str(user.id) == responses[winner].json()["user_id"]
             won_run = db.get(OnboardingRun, UUID(completed[winner][1]["id"]))
-            assert won_run is not None and won_run.user_id == user.id
-            assert user.current_run_id == won_run.id
+            assert won_run is not None
+            assert won_run.user_id == (user.id if with_run else None)
+            assert user.current_run_id == (won_run.id if with_run else None)
             lost_state = completed[loser][1]
             lost_run = db.get(OnboardingRun, UUID(lost_state["id"]))
             guest = signin._session(db, guest_tokens[loser])
@@ -309,3 +303,32 @@ def test_password_registration_and_login_after_telegram_registration(
     assert logged_in.status_code == 200
     assert logged_in.json()["user_id"] == registered.json()["user_id"]
     assert logged_in.json()["current_run_id"] == state["id"]
+
+
+@pytest.mark.parametrize("already_started", [False, True])
+def test_direct_telegram_account_can_complete_and_save_onboarding_later(
+    telegram_client: TestClient, private_key: rsa.RSAPrivateKey, already_started: bool
+) -> None:
+    headers = registration.flow._mutation_headers(telegram_client)
+    if already_started:
+        started = telegram_client.post("/api/v1/onboarding", headers=headers, json={})
+        assert started.status_code == 201
+    nonce = signin._issue_nonce(telegram_client, headers)
+    created = telegram_client.post(
+        signin.SIGNIN_PATH,
+        headers=headers,
+        json={"id_token": signin._sign_token(private_key, nonce)},
+    )
+    assert created.status_code == 201
+    account = created.json()
+    headers, state = registration._complete(telegram_client, headers)
+    saved = telegram_client.post(
+        f"/api/v1/onboarding/{state['id']}/claim",
+        headers={"Origin": "http://testserver", "X-CSRF-Token": account["csrf_token"]},
+        json={"expected_revision": state["revision"]},
+    )
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["saved_to_account"] is True
+    context = telegram_client.get("/api/v1/context").json()
+    assert context["account"]["user_id"] == account["user_id"]
+    assert context["account"]["current_run_id"] == state["id"]

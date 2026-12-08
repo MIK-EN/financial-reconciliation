@@ -16,7 +16,6 @@ interface AccountFormProps {
   error: string | null;
   onSubmit: (username: string, password: string) => Promise<void>;
   onCancel: () => void;
-  onStartRegistration?: () => void;
   telegram: TelegramOption | null;
 }
 
@@ -76,7 +75,7 @@ function TelegramBlock({
       <span className="caption-5 muted">
         {isRegister
           ? "Без логина и пароля: аккаунт будет привязан к вашему Telegram."
-          : "Для аккаунтов, созданных через Telegram."}
+          : "Войдите или создайте аккаунт сразу — без обязательного подбора сложности."}
       </span>
     </div>
   );
@@ -88,7 +87,6 @@ export function AccountForm({
   error,
   onSubmit,
   onCancel,
-  onStartRegistration,
   telegram,
 }: AccountFormProps) {
   const [username, setUsername] = useState("");
@@ -119,16 +117,6 @@ export function AccountForm({
       {telegram === null ? null : (
         <>
           <TelegramBlock option={telegram} isRegister={isRegister} busy={busy} />
-          {onStartRegistration && telegram.status === "ready" && (
-            <button
-              type="button"
-              className="btn btn-ghost button-md"
-              disabled={busy}
-              onClick={onStartRegistration}
-            >
-              Пройти подбор и зарегистрироваться
-            </button>
-          )}
           <p className="divider caption-5">или логин и пароль</p>
         </>
       )}

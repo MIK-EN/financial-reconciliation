@@ -63,7 +63,7 @@ def telegram_sign_in(
     now: datetime,
     ttl_days: int,
 ) -> tuple[AccountContext, str, bool]:
-    """Sign in an existing account or register one by claiming a completed guest run."""
+    """Sign in or register an account, optionally claiming a completed guest run."""
     guest_hash, auth_hash = (
         hash_session_token(token) if token and token.isascii() else None
         for token in (guest_token, auth_token)
@@ -111,22 +111,29 @@ def telegram_sign_in(
                     for s in sessions
                 ):
                     raise ApiError(409, "already_authenticated", "Already authenticated")
-                if run_id is None:
-                    raise ApiError(409, "registration_conflict", "A completed result is required")
-                run = db.scalar(
-                    select(OnboardingRun)
-                    .where(OnboardingRun.id == run_id)
-                    .with_for_update()
-                    .execution_options(populate_existing=True)
-                )
-                now = datetime.now(UTC)
-                _require_login_guest(guest, csrf_token, now)
-                if run is None or run.anonymous_session_id != guest.id or run.user_id is not None:
-                    raise ApiError(404, "onboarding_not_found", "Onboarding resource was not found")
-                if run.expires_at <= now:
-                    raise ApiError(410, "run_expired", "Onboarding run has expired")
-                if run.status != "completed":
-                    raise ApiError(409, "registration_conflict", "A completed result is required")
+                if run_id is not None:
+                    run = db.scalar(
+                        select(OnboardingRun)
+                        .where(OnboardingRun.id == run_id)
+                        .with_for_update()
+                        .execution_options(populate_existing=True)
+                    )
+                    now = datetime.now(UTC)
+                    _require_login_guest(guest, csrf_token, now)
+                    if (
+                        run is None
+                        or run.anonymous_session_id != guest.id
+                        or run.user_id is not None
+                    ):
+                        raise ApiError(
+                            404, "onboarding_not_found", "Onboarding resource was not found"
+                        )
+                    if run.expires_at <= now:
+                        raise ApiError(410, "run_expired", "Onboarding run has expired")
+                    if run.status != "completed":
+                        raise ApiError(
+                            409, "registration_conflict", "A completed result is required"
+                        )
                 user = User(id=uuid4(), username=None, password_hash=None, created_at=now)
                 db.add(user)
                 db.flush()
