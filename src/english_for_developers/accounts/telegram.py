@@ -1,9 +1,13 @@
 """Verify Telegram Login ID tokens and extract their subject and nonce."""
 
+import json
 import logging
+import os
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -39,6 +43,17 @@ class TelegramJWKClient(PyJWKClient):
     """Use a transport that decodes Telegram's gzip-encoded JWKS responses."""
 
     def fetch_data(self) -> dict[str, Any]:
+        snapshot = os.environ.get("TELEGRAM_JWKS_FILE")
+        if snapshot:
+            try:
+                with Path(snapshot).open("rb") as stream:
+                    age = time.time() - os.fstat(stream.fileno()).st_mtime
+                    if 0 <= age < 6 * 3600:
+                        payload = json.load(stream)
+                        if isinstance(payload, dict) and payload.get("keys"):
+                            return payload
+            except (OSError, ValueError):
+                pass  # The official endpoint remains the fallback.
         try:
             response = httpx.get(self.uri, timeout=self.timeout)
             response.raise_for_status()
@@ -51,7 +66,9 @@ class TelegramJWKClient(PyJWKClient):
 
 
 def make_jwks_resolver(url: str = TELEGRAM_JWKS_URL, timeout: float = 5.0) -> KeyResolver:
-    client = TelegramJWKClient(url, cache_keys=False, lifespan=3600, timeout=timeout)
+    # Re-read delivered keys within a minute of rotation or expiry.
+    lifespan = 60 if os.environ.get("TELEGRAM_JWKS_FILE") else 3600
+    client = TelegramJWKClient(url, cache_keys=False, lifespan=lifespan, timeout=timeout)
 
     def resolve(token: str) -> Any:
         return client.get_signing_key_from_jwt(token).key

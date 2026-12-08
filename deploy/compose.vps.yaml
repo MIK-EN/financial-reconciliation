@@ -9,6 +9,12 @@
 name: english-for-developers-prod
 
 services:
+  backend:
+    environment:
+      TELEGRAM_JWKS_FILE: /run/telegram-keys/jwks.json
+    volumes:
+      - ./telegram-keys:/run/telegram-keys:ro
+
   caddy:
     image: caddy:2.10-alpine
     restart: unless-stopped

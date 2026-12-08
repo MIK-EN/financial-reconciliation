@@ -81,6 +81,9 @@ deploy_step() {
 case "$#" in
   0)
     case "${SSH_ORIGINAL_COMMAND:-}" in
+      refresh-telegram-keys)
+        exec python3 "$(dirname -- "${BASH_SOURCE[0]}")/store-telegram-keys.py"
+        ;;
       "deploy "*) SHA=${SSH_ORIGINAL_COMMAND#deploy } ;;
       *) die 2 "expected SSH command: deploy <sha>" ;;
     esac
