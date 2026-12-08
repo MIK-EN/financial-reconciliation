@@ -117,7 +117,10 @@ def test_first_signin_checks_existing_auth_cookie(
     response = telegram_client.post(
         signin.SIGNIN_PATH,
         headers=headers,
-        json={"id_token": signin._sign_token(private_key, nonce), "run_id": state["id"] if with_run else None},
+        json={
+            "id_token": signin._sign_token(private_key, nonce),
+            "run_id": state["id"] if with_run else None,
+        },
     )
 
     if auth_state == "active":
@@ -312,7 +315,9 @@ def test_direct_telegram_account_can_complete_and_save_onboarding_later(
         assert started.status_code == 201
     nonce = signin._issue_nonce(telegram_client, headers)
     created = telegram_client.post(
-        signin.SIGNIN_PATH, headers=headers, json={"id_token": signin._sign_token(private_key, nonce)}
+        signin.SIGNIN_PATH,
+        headers=headers,
+        json={"id_token": signin._sign_token(private_key, nonce)},
     )
     assert created.status_code == 201
     account = created.json()
