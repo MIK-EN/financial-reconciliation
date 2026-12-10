@@ -3,6 +3,7 @@ import { getAccountStats, type AccountStats } from "../account-api";
 import { ApiRequestError } from "../api";
 import type { AccountContext } from "../types";
 import { FlowShell } from "./FlowShell";
+import { Vocabulary } from "../vocabulary/Vocabulary";
 import "./account.css";
 
 const levelNames: Record<string, string> = {
@@ -40,6 +41,18 @@ export function AccountDashboard({
   onLogout: () => void;
   onExpired: () => void;
 }) {
+  const [view, setView] = useState(() => new URLSearchParams(window.location.search).get("cards"));
+  useEffect(() => {
+    const restore = () => setView(new URLSearchParams(window.location.search).get("cards"));
+    window.addEventListener("popstate", restore);
+    return () => window.removeEventListener("popstate", restore);
+  }, []);
+  function navigate(next: string | null) {
+    const url = next === null ? "/account" : "/account?cards=" + encodeURIComponent(next);
+    window.history.pushState({ screen: "account" }, "", url);
+    setView(next);
+    window.scrollTo(0, 0);
+  }
   const [stats, setStats] = useState<AccountStats | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -78,12 +91,16 @@ export function AccountDashboard({
   return (
     <FlowShell onHome={onHome} headerAction={header} busy={busy}>
       <div className="account-dashboard">
+        {view === null && <>
         <p className="caption-3 muted">
           Ваш английский · {account.username ?? "Telegram"}
         </p>
         <h1 className="heading-3">Личный кабинет</h1>
         <p className="body-6 muted">Немного практики каждый день.</p>
         {error && <p role="alert">{error}</p>}
+        </>}
+        <Vocabulary userId={account.user_id} view={view} navigate={navigate} />
+        {view === null && <>
         {failed ? (
           <div role="alert">
             <p>Не удалось загрузить статистику.</p>
@@ -201,6 +218,7 @@ export function AccountDashboard({
             </a>
           </>
         )}
+        </>}
       </div>
     </FlowShell>
   );
