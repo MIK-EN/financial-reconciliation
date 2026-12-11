@@ -1,11 +1,12 @@
 """PostgreSQL schema for immutable content and onboarding progress."""
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 from uuid import UUID
 
 from sqlalchemy import (
     CheckConstraint,
+    Date,
     DateTime,
     ForeignKey,
     ForeignKeyConstraint,
@@ -150,6 +151,33 @@ class ActivityEvent(Base):
     exercise_id: Mapped[str | None] = mapped_column(String(128))
     option_id: Mapped[str | None] = mapped_column(String(128))
     correct: Mapped[bool | None] = mapped_column()
+
+
+class TextbookRelease(Base):
+    __tablename__ = "textbook_releases"
+
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    unit_number: Mapped[int] = mapped_column(SmallInteger, primary_key=True)
+    released_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class TextbookProgress(Base):
+    __tablename__ = "textbook_progress"
+    __table_args__ = (
+        CheckConstraint("seen_count >= 1", name="seen_count_positive"),
+        CheckConstraint("interval_days >= 1", name="interval_positive"),
+    )
+
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    card_id: Mapped[str] = mapped_column(String(24), primary_key=True)
+    seen_count: Mapped[int] = mapped_column(nullable=False)
+    interval_days: Mapped[int] = mapped_column(nullable=False)
+    due_on: Mapped[date] = mapped_column(Date, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
 class BrowserSession(Base):

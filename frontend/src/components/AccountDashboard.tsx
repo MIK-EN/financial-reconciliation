@@ -4,6 +4,7 @@ import { ApiRequestError } from "../api";
 import type { AccountContext } from "../types";
 import { FlowShell } from "./FlowShell";
 import { Vocabulary } from "../vocabulary/Vocabulary";
+import { Textbook } from "../textbook/Textbook";
 import "./account.css";
 
 const levelNames: Record<string, string> = {
@@ -99,7 +100,10 @@ export function AccountDashboard({
         <p className="body-6 muted">Немного практики каждый день.</p>
         {error && <p role="alert">{error}</p>}
         </>}
-        <Vocabulary userId={account.user_id} view={view} navigate={navigate} />
+        {view !== "textbook" && <Vocabulary userId={account.user_id} view={view} navigate={navigate} />}
+        {(view === null || view === "textbook") && (
+          <Textbook view={view} navigate={navigate} csrfToken={account.csrf_token} />
+        )}
         {view === null && <>
         {failed ? (
           <div role="alert">
