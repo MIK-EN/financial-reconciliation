@@ -1,62 +1,50 @@
-# Runbook: локальный production-подобный стек
+# Runbook: эксплуатация
 
-Документ описывает эксплуатацию «Английский для разработчиков»: локальный production-подобный стек (прокси на `127.0.0.1`, порт из `HTTP_PORT`, без TLS) и публичный выпуск на одном VPS с Caddy и Let's Encrypt (разделы «Публичное размещение на VPS» и «Автоматический выпуск»). Production работает на `engfordevelopers.ru`.
+Эксплуатация «Английский для разработчиков»: локальный production-подобный стек (прокси на `127.0.0.1:${HTTP_PORT:-8080}`, без TLS) и публичный выпуск на одном VPS с Caddy и Let's Encrypt. Production — `engfordevelopers.ru`, выпуск автоматический (раздел «Автоматический выпуск»). Что открыто и какие ограничения — `STATUS.md`.
 
-Все команды выполняются из корня репозитория и предполагают файл `.env.production`.
+Команды выполняются из корня репозитория и используют `.env.production`. Чтобы не повторять длинную команду, определите функцию (в zsh не переменную: она не разбивается на слова; после нового входа определите заново):
+
+```bash
+dc() { docker compose --env-file .env.production -f deploy/compose.production.yaml "$@"; }
+```
+
+На VPS добавляется второй файл — `-f deploy/compose.vps.yaml` (Caddy), см. раздел VPS.
 
 ## Состав стека
 
-- `Dockerfile` — стадии `frontend-build` (сборка Vite), `proxy` (`nginx:1.28-alpine`) и `backend` (`python:3.13-slim`, uid/gid `10001`, один worker uvicorn, флаги `--no-access-log --proxy-headers`).
-- `deploy/compose.production.yaml` — проект `english-for-developers-prod`; сервисы `postgres` (`postgres:17`, именованный том `postgres_data`), `backend`, `proxy`; one-shot сервисы `migrate`, `import-content`, `cleanup` в профиле `release` — `up` их не запускает.
-- `deploy/nginx.conf` — reverse proxy, статика, лимиты и формат логов; `deploy/trusted-proxies.conf` — доверенные upstream-прокси (по умолчанию не заданы).
-- `scripts/backup.sh` и `scripts/restore.sh` — резервное копирование и восстановление в новую БД.
+- `Dockerfile`: стадии `frontend-build` (Vite), `proxy` (`nginx:1.28-alpine`), `backend` (`python:3.13-slim`, uid `10001`, один worker uvicorn, `--no-access-log --proxy-headers`).
+- `deploy/compose.production.yaml`: проект `english-for-developers-prod`; `postgres` (`postgres:17`, том `postgres_data`), `backend`, `proxy`; one-shot `migrate`, `import-content`, `cleanup` в профиле `release` (`up` их не запускает).
+- `deploy/nginx.conf`: proxy, статика, лимиты, формат логов; `deploy/trusted-proxies.conf`: доверенные upstream (по умолчанию пусто).
+- `scripts/backup.sh`, `scripts/restore.sh`: копия и восстановление в новую БД; `scripts/vps-job.sh` (backup/cleanup по cron), `scripts/vps-deploy.sh` (выпуск).
 
 ## Переменные окружения
 
-Шаблон production-блока — в `.env.example`. Реальный env-файл отдельный и git-ignored; пример имени — `.env.production`, он передаётся через `--env-file`.
-
-Обязательные переменные:
-
-- `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` — база и учётная запись PostgreSQL.
-- `EXPECTED_ORIGIN` — origin браузера; должен совпадать с ним. Локально при `HTTP_PORT=18080` это `http://localhost:18080`; позже, при появлении TLS, — например `https://example.invalid`.
-
-Необязательные переменные:
-
-- `HTTP_PORT` — порт публикации прокси, по умолчанию `8080`; публикуется только `127.0.0.1`.
-- `TELEGRAM_CLIENT_ID` — Client ID бота для входа через Telegram (не секрет). Пустое значение отключает вход через Telegram: его маршруты отвечают `404 telegram_disabled`, кнопка не показывается. Настройка бота — в разделе «Вход через Telegram».
-
-Пароль попадает в `DATABASE_URL`, поэтому используйте только URL-safe символы (hex). Пропущенная обязательная переменная валит compose с сообщением вида `required variable POSTGRES_DB is missing a value`.
-
-Проверка конфигурации:
-
-```bash
-docker compose --env-file .env.production -f deploy/compose.production.yaml config -q
-```
+Шаблон — `.env.example`; реальный файл git-ignored. Обязательные: `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` (только URL-safe символы, hex: пароль попадает в `DATABASE_URL`), `EXPECTED_ORIGIN` (origin браузера, локально `http://localhost:<HTTP_PORT>`). Необязательные: `HTTP_PORT`; `TELEGRAM_CLIENT_ID` (пусто — вход через Telegram выключен: `404 telegram_disabled`, кнопка скрыта); на VPS ещё `DOMAIN`, `DEPLOY_HEALTH_URL`, `BACKUP_DIR`. Проверка: `dc config -q`.
 
 ## Вход через Telegram
 
-Используется Telegram OpenID Connect во всплывающем окне (design §9.1). Настройка бота в @BotFather → бот → **Login Widget** → **Switch to OpenID Connect Login**:
+Настройка бота: @BotFather → бот → **Login Widget** → **Switch to OpenID Connect Login**.
 
-- **Redirect URIs**: `https://<DOMAIN>/` — со слешем: добавьте также `https://<DOMAIN>/account` и `https://<DOMAIN>/onboarding`. Библиотека передаёт адрес текущей страницы: вход открывается с главной, а регистрация — со страницы результата. Локально добавьте `http://127.0.0.1:5173/`, `http://127.0.0.1:5173/account` и `http://127.0.0.1:5173/onboarding`.
+- **Redirect URIs**: `https://<DOMAIN>/`, `https://<DOMAIN>/account`, `https://<DOMAIN>/onboarding` (со слешем: библиотека передаёт адрес текущей страницы). Локально — то же для `http://127.0.0.1:5173`.
 - **Trusted Origins**: `https://<DOMAIN>` и при необходимости `http://127.0.0.1:5173`.
-- **Signing Algorithm**: `RS256` — другие алгоритмы backend отклоняет.
-- **Client ID** → `TELEGRAM_CLIENT_ID` в `.env.production` (локально — в `.env`). **Client Secret** не нужен и в проект не записывается.
+- **Signing Algorithm**: `RS256`.
+- **Client ID** → `TELEGRAM_CLIENT_ID`; Client Secret не нужен и в проект не записывается.
 
-Backend скачивает публичные ключи `https://oauth.telegram.org/.well-known/jwks.json` (кеш в процессе, таймаут 5 с), поэтому серверу нужен исходящий HTTPS к `oauth.telegram.org`. Проверка с хоста:
+Backend скачивает ключи `https://oauth.telegram.org/.well-known/jwks.json` (кеш в процессе, таймаут 5 с): нужен исходящий HTTPS. Проверка с хоста (ожидается `200`):
 
 ```bash
 curl -s -o /dev/null -w "%{http_code} %{time_total}s\n" --max-time 15 https://oauth.telegram.org/.well-known/jwks.json
 ```
 
-Ожидается `200`. Без доступа вход через Telegram отвечает `503 telegram_unavailable`, вход по паролю работает. CSP в `deploy/nginx.conf` разрешает `https://oauth.telegram.org` в `script-src` и `connect-src`; заголовок `Cross-Origin-Opener-Policy: same-origin` добавлять нельзя — он рвёт связь со всплывающим окном. Лимиты: `/api/v1/auth/telegram` — общий с логином `auth_zone`, `/api/v1/auth/telegram/nonce` — `start_zone`.
+Без доступа вход отвечает `503 telegram_unavailable`, вход по паролю работает. CSP в `deploy/nginx.conf` разрешает `https://oauth.telegram.org`; `Cross-Origin-Opener-Policy: same-origin` добавлять нельзя — он рвёт связь со всплывающим окном. Лимиты: `/api/v1/auth/telegram` — зона `auth_zone`, `/nonce` — `start_zone`.
 
-### Диагностика `503 telegram_unavailable` на VPS
+### Ключи Telegram для VPS без доступа к oauth.telegram.org
 
-Успешный запрос с хоста не доказывает доступ из контейнера. Выполните команды
-на VPS под пользователем с доступом к Docker. Они не выводят значения env,
-токены или содержимое JWKS; `.env.production` открывать не требуется.
+Задача GitHub Actions **Refresh Telegram signing keys** скачивает JWKS каждый час и после выкладки и передаёт по SSH командой `refresh-telegram-keys`; файл `deploy/telegram-keys/jwks.json` обновляется атомарно, backend читает его из каталога только для чтения. Через 6 часов без обновления backend снова идёт на официальный endpoint; в памяти ключи живут до минуты. Немедленно — запустить задачу вручную на `main` и проверить время файла на VPS. Если недоступны оба источника, вход через Telegram невозможен.
 
-1. Найдите работающий backend и после повторной попытки входа проверьте логи:
+### Диагностика `503 telegram_unavailable`
+
+Успешный запрос с хоста не доказывает доступ из контейнера. Команды не выводят env, токены и содержимое JWKS. Логи backend:
 
 ```bash
 backend_id=$(docker ps -q --filter label=com.docker.compose.project=english-for-developers-prod --filter label=com.docker.compose.service=backend)
@@ -65,356 +53,172 @@ docker inspect --format 'image={{.Config.Image}} id={{.Image}}' "$backend_id"
 docker logs --since 15m --timestamps "$backend_id" 2>&1 | grep -E 'telegram_jwks_unavailable|telegram_unavailable'
 ```
 
-После установки версии с диагностикой перед ответом 503 появляется WARNING:
-
-```text
-telegram_jwks_unavailable error_type=PyJWKClientConnectionError cause_type=URLError reason_type=gaierror http_status=-
-```
-
-Это пример DNS-ошибки. Лог содержит только типы исключений и HTTP-статус;
-полный текст ошибки и traceback намеренно не записываются, поскольку в них
-могут оказаться адреса прокси с паролями. На старой версии будет только строка
-запроса с `error_code=telegram_unavailable`.
-
-2. Проверьте TLS, DNS и тот же клиент PyJWT внутри работающего backend:
+Перед 503 пишется WARNING вида `telegram_jwks_unavailable error_type=PyJWKClientConnectionError cause_type=URLError reason_type=gaierror http_status=-`: только типы исключений и статус, без текста ошибки и traceback (там могут быть адреса прокси с паролями). Проверка TLS, DNS и того же клиента PyJWT внутри backend:
 
 ```bash
 docker exec -i "$backend_id" python - <<'PY'
-import os
-import socket
-import ssl
-import time
+import os, socket, ssl, time
 from urllib.error import HTTPError, URLError
-
 from jwt import PyJWKClient, PyJWKClientConnectionError
 from english_for_developers.accounts.telegram import TELEGRAM_JWKS_URL
 
 paths = ssl.get_default_verify_paths()
 print("ca_file_available", bool(paths.cafile), "ca_directory_available", bool(paths.capath))
-print("ca_certificates_loaded", len(ssl.create_default_context().get_ca_certs()))
-for name in ("https_proxy", "HTTPS_PROXY", "http_proxy", "HTTP_PROXY",
-             "no_proxy", "NO_PROXY", "SSL_CERT_FILE", "SSL_CERT_DIR"):
+for name in ("https_proxy", "HTTPS_PROXY", "http_proxy", "HTTP_PROXY", "no_proxy", "NO_PROXY", "SSL_CERT_FILE", "SSL_CERT_DIR"):
     print(name, "set" if os.environ.get(name) else "unset")
 try:
-    addresses = socket.getaddrinfo("oauth.telegram.org", 443, type=socket.SOCK_STREAM)
-    print("dns", "ok", "addresses", len(addresses))
+    print("dns ok, addresses", len(socket.getaddrinfo("oauth.telegram.org", 443, type=socket.SOCK_STREAM)))
 except OSError as exc:
     print("dns", type(exc).__name__)
-
 for timeout in (5, 15):
     started = time.monotonic()
     try:
         data = PyJWKClient(TELEGRAM_JWKS_URL, timeout=timeout).fetch_data()
-        print("jwks", "ok", "keys", len(data["keys"]), "timeout", timeout)
+        print("jwks ok, keys", len(data["keys"]), "timeout", timeout)
     except PyJWKClientConnectionError as exc:
         cause = exc.__cause__
         reason = cause.reason if isinstance(cause, URLError) else cause
-        print("jwks", type(exc).__name__, "cause", type(cause).__name__,
-              "reason", type(reason).__name__,
+        print("jwks", type(exc).__name__, "cause", type(cause).__name__, "reason", type(reason).__name__,
               "http_status", cause.code if isinstance(cause, HTTPError) else "-")
     except Exception as exc:
-        print("jwks", "unexpected", type(exc).__name__)
+        print("jwks unexpected", type(exc).__name__)
     print("elapsed_seconds", round(time.monotonic() - started, 2))
 PY
 ```
 
-3. Интерпретация и действия владельца сервера:
-
 | Результат | Что проверять |
 | --- | --- |
-| `gaierror` | DNS контейнера и Docker daemon; сравнить с запросом с хоста выше. |
-| `SSLCertVerificationError` | CA bundle в работающем образе, системное время, сертификат HTTPS-прокси. Официальный `python:3.13-slim` уже устанавливает `ca-certificates`; проверить именно запущенный образ. Проверку TLS не отключать. |
-| `TimeoutError`, `ConnectionRefusedError`, другой `OSError` | Исходящий TCP/443, маршрутизацию, firewall VPS/Docker и доступность прокси. |
-| `HTTPError`, статус `403`/`407`/`429`/`5xx` | Отказ Telegram или промежуточного прокси, авторизацию прокси, лимиты или временный сбой. |
-| При 5 с `TimeoutError`, при 15 с успех | Повторить замер: возможна медленная сеть. Это основание обсуждать таймаут, но ещё не доказательство причины исходного сбоя. DNS может занять больше указанного таймаута. |
-| Оба запроса успешны | Текущий доступ исправен; сопоставить время сбоя, логи и версию запущенного backend. Повторить вход с новым nonce. |
-| `unexpected` | Получение или разбор JWKS завершились другой ошибкой; передать тип исключения разработчику. |
+| `gaierror` | DNS контейнера и Docker daemon; сравнить с хостом |
+| `SSLCertVerificationError` | CA bundle запущенного образа, системное время, сертификат HTTPS-прокси; проверку TLS не отключать |
+| `TimeoutError`, `ConnectionRefusedError`, другой `OSError` | исходящий TCP/443, маршрутизация, firewall VPS/Docker, прокси |
+| `HTTPError` 403/407/429/5xx | отказ Telegram или прокси, авторизация прокси, лимиты, временный сбой |
+| 5 с — `TimeoutError`, 15 с — успех | медленная сеть (DNS может занять дольше таймаута); повторить замер |
+| оба успешны | доступ исправен; сопоставить время сбоя, логи и версию образа, повторить вход с новым nonce |
+| `unexpected` | передать тип исключения разработчику |
 
-Нулевой `ca_certificates_loaded` сам по себе не доказывает отсутствие CA:
-OpenSSL может загружать сертификаты из `ca_directory` только при TLS-запросе.
+Нулевой `ca_certificates_loaded` сам по себе не доказывает отсутствие CA. PyJWT использует `urllib` и proxy env, но production Compose переменные прокси не передаёт: если VPS нужен прокси, владелец настраивает передачу backend и `NO_PROXY` для внутренних адресов. Учётные данные в отчёт не включать; приложить UTC-время попытки, строку WARNING, вывод команд и версию образа. Сеть, TLS и таймаут без этих данных не менять.
 
-PyJWT использует стандартный `urllib`, который поддерживает proxy env. Переменные
-хоста и значения из `--env-file` не попадают в контейнер автоматически:
-production Compose сейчас явно их не передаёт. Если для этого VPS требуется
-прокси, владелец должен настроить его передачу backend и проверить `NO_PROXY`
-для внутренних адресов. Значения с учётными данными в отчёт не включать.
-В отчёт достаточно приложить UTC-время попытки, безопасную строку WARNING,
-результаты команд и версию образа. Автоматически менять сеть, TLS или таймаут
-без этих данных не следует.
+## Порядок релиза (вручную)
 
-## Порядок релиза
-
-Порядок одинаков для первого запуска и каждого релиза. Перед миграцией снимите свежую резервную копию (раздел «Резервное копирование»): откат схемы делается восстановлением, а не `alembic downgrade`.
-
-1. Собрать образы.
+Одинаков для первого запуска и каждого релиза. Перед миграцией снимите свежую копию: откат схемы — восстановлением, а не `alembic downgrade`.
 
 ```bash
-docker compose --env-file .env.production -f deploy/compose.production.yaml build
+dc build
+dc up -d postgres
+dc run --rm migrate
+dc run --rm import-content
+dc up -d
 ```
 
-2. Поднять PostgreSQL.
+- `migrate` выполняет `alembic upgrade head`. Если он упал, не запускайте и не перезапускайте `backend` и `proxy`: прежние контейнеры работают на старой схеме; исправьте причину или восстановите БД.
+- `import-content` выполняет `content import content/onboarding-v1.json --activate --threshold-percent 20`: первый запуск печатает `stored onboarding-v1 and activated`, повторный — `unchanged onboarding-v1`.
+- Миграции не выполняются из команды старта backend. Backend не масштабируется (один worker); миграции и импорт запускаются явно и не параллельно.
+- Проверка контента без БД: `docker run --rm english-for-developers-backend:local python -m english_for_developers.cli content validate content/onboarding-v1.json` → `valid onboarding-v1 sha256:...`.
 
-```bash
-docker compose --env-file .env.production -f deploy/compose.production.yaml up -d postgres
-```
+## Готовность, остановка, логи
 
-3. Применить миграции.
+`dc ps`: `postgres`, `backend` (healthcheck `/openapi.json`), `proxy` (`/nginx-health`) должны быть `healthy`. Остановка — `dc down`; он сохраняет том `postgres_data`. **Никогда `down -v` в production** — удаляет базу. Backend можно перезапускать: nginx резолвит адрес в рантайме. Пока backend остановлен, `/api/*` отдаёт `502` от nginx с HTML, статика — `200`.
 
-```bash
-docker compose --env-file .env.production -f deploy/compose.production.yaml run --rm migrate
-```
-
-`migrate` выполняет `alembic upgrade head`. Если шаг упал — остановитесь: не запускайте и не перезапускайте `backend` и `proxy`. Прежние контейнеры продолжают работать на старой схеме. Исправьте причину или восстановите БД из копии.
-
-4. Импортировать контент.
-
-```bash
-docker compose --env-file .env.production -f deploy/compose.production.yaml run --rm import-content
-```
-
-Команда выполняет `content import content/onboarding-v1.json --activate --threshold-percent 20`. Первый запуск печатает `stored onboarding-v1 and activated`, повторный — `unchanged onboarding-v1`; импорт идемпотентен.
-
-5. Запустить backend и proxy.
-
-```bash
-docker compose --env-file .env.production -f deploy/compose.production.yaml up -d
-```
-
-Миграции никогда не выполняются из команды старта backend. Backend не масштабируется: один worker, миграции и импорт запускаются явно и не параллельно.
-
-## Проверка образа
-
-Проверка контента без БД (образ уже собран шагом 1):
-
-```bash
-docker run --rm english-for-developers-backend:local python -m english_for_developers.cli content validate content/onboarding-v1.json
-```
-
-Печатает `valid onboarding-v1 sha256:...`.
-
-## Готовность и остановка
-
-```bash
-docker compose --env-file .env.production -f deploy/compose.production.yaml ps
-```
-
-`postgres` и `backend` (healthcheck — python `urllib` к `/openapi.json`), а также `proxy` (`/nginx-health`) должны быть `healthy`.
-
-Остановка:
-
-```bash
-docker compose --env-file .env.production -f deploy/compose.production.yaml down
-```
-
-`down` сохраняет том `postgres_data`. Никогда не используйте `down -v` в production: он удаляет том с базой. Проверено: после `down` и `up -d` данные на месте — вход и сохранённый результат те же.
-
-Backend можно перезапускать: nginx резолвит его адрес в рантайме и переживает рестарт. Пока backend остановлен, `/api/*` отдаёт `502` от nginx с HTML-телом (не JSON-формат ошибки), а статические страницы продолжают отдавать `200`.
-
-## Логи
-
-Backend пишет по строке на запрос в stdout:
-
-```text
-<time> request request_id=<hex> method=<M> route=<template or unmatched> status=<n> duration_ms=<n> error_code=<code or ->
-```
-
-nginx пишет строку:
-
-```text
-<iso time> <method> <status> <request_time> rid=<request id>
-```
-
-В логах nginx нет URL, IP, cookie и user agent. Проверено: grep всех логов контейнеров по синтетическому паролю, токену сессии и словам `password`/`eds_session` ничего не нашёл.
-
-Известные ограничения логов: healthcheck backend добавляет строку каждые 10 с (`route=unmatched status=200`); error log nginx на уровне `warn` печатает строку с адресом клиента при срабатывании лимита.
+Логи: backend пишет строку на запрос — `<time> request request_id=<hex> method=<M> route=<template|unmatched> status=<n> duration_ms=<n> error_code=<code|->`; nginx — `<iso time> <method> <status> <request_time> rid=<request id>`. URL, IP, cookie, user agent, пароли и токены в логах нет (проверялось grep по синтетическим секретам). Особенности: healthcheck backend добавляет строку каждые 10 с; error log nginx на уровне `warn` пишет адрес клиента при срабатывании лимита.
 
 ## Лимиты запросов
 
-Лимиты nginx — на клиентский IP и только для POST:
+Лимиты nginx — на клиентский IP, только POST:
 
-- `POST /api/v1/auth/login` и `POST /api/v1/auth/register` — общая зона `5/min` + burst `5`: первые 6 запросов проходят, затем `429` с `Retry-After: 60` и JSON `{"code":"rate_limited",...}`.
-- `POST /api/v1/browser-session` и `POST /api/v1/onboarding` — общая зона `10/min` + burst `5`.
-- Ответы, claim, выбор сложности и все GET не лимитируются.
-- Тело больше 16 KiB — `413` с JSON `request_too_large`.
+- `POST /api/v1/auth/login` и `/auth/register` (и Telegram) — общая зона `5/min` + burst `5`: первые 6 проходят, затем `429` с `Retry-After: 60` и JSON `{"code":"rate_limited",...}`;
+- `POST /api/v1/browser-session` и `/onboarding` — `10/min` + burst `5`;
+- ответы, claim, выбор сложности и все GET не лимитируются; тело больше 16 KiB — `413` `request_too_large`.
 
-Проверено вживую: восемь логинов — шесть ответов backend, затем `429`; регистрация сразу после — `429`; десять GET `/api/v1/context` — все `200`; восемь `browser-session` — шесть `201`, затем `429`. Подделанный `X-Forwarded-For` лимит не обходит: по умолчанию он не доверенный.
-
-По умолчанию nginx берёт TCP-адрес peer. Чтобы доверять вышестоящему прокси, добавьте строки `set_real_ip_from <addr>;` в `deploy/trusted-proxies.conf` и пересоберите образ proxy. За Docker Desktop NAT все клиенты могут иметь один адрес — тогда лимиты считаются на NAT.
-
-TLS, HTTPS, домен и реальный хост — см. раздел «Публичное размещение на VPS» . Cookie `__Host-` имеют флаг `Secure`, поэтому реальная браузерная сессия требует HTTPS; для проверок через curl на localhost это не мешает.
+По умолчанию берётся TCP-адрес peer, подделанный `X-Forwarded-For` не доверяется. Чтобы доверять вышестоящему прокси, добавьте `set_real_ip_from <addr>;` в `deploy/trusted-proxies.conf` и пересоберите proxy. За Docker Desktop NAT все клиенты могут иметь один адрес. Cookie `__Host-` имеют `Secure`: реальная браузерная сессия требует HTTPS (для curl на localhost не мешает).
 
 ## Очистка сессий
 
 ```bash
-docker compose --env-file .env.production -f deploy/compose.production.yaml run --rm cleanup
+dc run --rm cleanup
 ```
 
-Печатает, например, `cleanup completed: runs=0 steps=0 sessions=0`. Удаляет только невостребованные анонимные прохождения (и их шаги), у которых `expires_at` больше 30 дней в прошлом, затем браузерные сессии старше этого срока и без ссылок. Востребованные (аккаунтные) результаты, пользователей и контент не удаляет; повторный запуск безопасен.
-
-Рекомендуется запускать ежедневно. Пример строки cron (не установлена):
-
-```bash
-0 4 * * * cd /path/to/repo && docker compose --env-file .env.production -f deploy/compose.production.yaml run --rm cleanup >> /var/log/efd-cleanup.log 2>&1
-```
+Печатает `cleanup completed: runs=… steps=… sessions=…`. Удаляет невостребованные анонимные прохождения (с шагами) с `expires_at` старше 30 дней, затем браузерные сессии старше этого срока без ссылок; аккаунтные результаты, пользователей и контент не трогает; повтор безопасен. Запускать ежедневно (на VPS — cron, см. «Расписание»).
 
 ## Резервное копирование
 
-`scripts/backup.sh` читает `PGUSER`, `PGDATABASE`, `BACKUP_DIR`, опционально `KEEP` (по умолчанию `7`) и `PG_EXEC` (префикс команд PostgreSQL). Для compose-стека:
+`scripts/backup.sh` читает `PGUSER`, `PGDATABASE`, `BACKUP_DIR`, опционально `KEEP` (7) и `PG_EXEC` (префикс команд PostgreSQL):
 
 ```bash
 PGUSER=english_dev PGDATABASE=english_for_developers BACKUP_DIR=/var/backups/english-for-developers PG_EXEC="docker exec -i english-for-developers-prod-postgres-1" ./scripts/backup.sh
 ```
 
-Создаёт `<db>-<UTC timestamp>.dump` в custom-формате `pg_dump`, проверяет его через `pg_restore --list`, публикует атомарно с правами `600`, оставляет 7 новейших копий и печатает только путь.
+Создаёт `<db>-<UTC timestamp>.dump` (custom-формат `pg_dump`), проверяет `pg_restore --list`, публикует атомарно с правами `600`, оставляет 7 новейших и печатает путь. Политика: ежедневная копия, 7 новейших; `BACKUP_DIR` — по возможности на другом диске или хосте. Всё записанное после последней копии при восстановлении теряется (до ~24 ч); RPO/RTO строже не обещаны. Копия не шифруется и содержит хеши паролей — защищайте её.
 
-Политика: ежедневная копия, хранить 7 новейших; для реального использования `BACKUP_DIR` — на другом диске или хосте, не на том же, что том БД.
+### Проверка восстановления
 
-Потеря данных: всё записанное после последней копии при восстановлении теряется (до ~24 ч при ежедневной копии). Более строгие RPO/RTO не обещаны. Копия не шифруется и содержит хеши паролей — защитите её.
+Повторяйте после каждого изменения схемы и не реже раза в месяц:
+
+1. Восстановить копию в новую scratch-БД (`restore.sh` создаёт БД; отказывается от существующей, от имени исходной БД, зарезервированных и невалидных имён, ничего не перезаписывает):
+
+```bash
+PGUSER=english_dev PGDATABASE=english_for_developers PG_EXEC="docker exec -i english-for-developers-prod-postgres-1" ./scripts/restore.sh <путь-к-.dump> restore_check_<дата>
+```
+
+2. Сравнить с исходной БД число строк в таблицах, версию и хеш контента и ревизию alembic.
+3. Запустить второй backend из того же образа в сети compose с `-e DATABASE_URL=<восстановленная БД> -e APP_ENV=production -e EXPECTED_ORIGIN=...`: вход проходит, неверный пароль — `401`, JSON сохранённого результата совпадает побайтово.
+4. Удалить scratch-БД: `docker exec english-for-developers-prod-postgres-1 dropdb -U english_dev restore_check_<дата>`.
+
+### Восстановление production (вручную)
+
+Автоматического нет. Порядок: остановить `proxy` и `backend` → свежей копией через `restore.sh` восстановить в НОВОЕ имя БД → проверить по списку выше → указать новое имя в `POSTGRES_DB` → запустить `backend`, затем `proxy` → старую БД хранить до подтверждения.
+
+### Откат схемы и контента
+
+`alembic downgrade` ревизии `0001` удаляет таблицы (потеря данных), поэтому откат плохого релиза — восстановление из копии; снимайте свежую копию непосредственно перед каждой миграцией. Новая версия контента не меняет сохранённые прохождения (контент неизменяем и версионируется).
 
 ## Публичное размещение на VPS
 
-Раздел описывает выпуск уже проверенной локально сборки на одном сервере, где Caddy завершает TLS перед nginx. Команды рассчитаны на пользователя `deploy` и checkout в `/opt/english-for-developers`; путь без пробелов — обязательное требование `scripts/vps-job.sh`.
+Один сервер: Caddy завершает TLS перед nginx. Команды рассчитаны на пользователя `deploy` и checkout `/opt/english-for-developers` (путь без пробелов обязателен для `scripts/vps-job.sh`). Бюджет и выбор хостинга — `decisions.md`. На VPS используйте оба compose-файла:
 
-### Состав и стоимость
-
-| Статья | Ориентир |
-| --- | --- |
-| VPS 2 vCPU / 2–4 GB (рекомендация — Hetzner Cloud) | около 4–5 EUR в месяц |
-| Домен | бесплатный поддомен — 0; свой домен — дополнительно к бюджету |
-| Итого | цель — не более ~7 USD в месяц |
-
-Точные цены и наличие ресурсов проверяйте в консоли провайдера на момент заказа: цифры выше — ориентир, а не подтверждённая расценка. Бюджетный потолок пользователя — около 7 USD в месяц.
+```bash
+dc() { docker compose --env-file .env.production -f deploy/compose.production.yaml -f deploy/compose.vps.yaml "$@"; }
+```
 
 ### Подготовка сервера
 
-- Ubuntu LTS.
-- Отдельный непривилегированный пользователь `deploy`.
-- Вход по SSH-ключам, парольный вход отключён.
-- Firewall: открыты 22, 80 и 443.
-- Автоматические обновления безопасности.
-- Docker Engine и Compose plugin из официального apt-репозитория Docker: следуйте официальной инструкции https://docs.docker.com/engine/install/ubuntu/ — команды здесь не приводим, чтобы они не разошлись с актуальной версией.
-- Пользователь `deploy` входит в группы `sudo` и `docker`.
+Ubuntu LTS; пользователь `deploy` (группы `sudo`, `docker`); вход только по SSH-ключам; ufw: 22, 80, 443; автообновления безопасности; Docker Engine и Compose plugin по официальной инструкции https://docs.docker.com/engine/install/ubuntu/ (команды не дублируем).
 
 ```bash
-sudo adduser deploy
-```
-
-```bash
-sudo usermod -aG sudo deploy
-```
-
-```bash
-sudo usermod -aG docker deploy
-```
-
-```bash
-sudo ufw allow 22
-```
-
-```bash
-sudo ufw allow 80
-```
-
-```bash
-sudo ufw allow 443
-```
-
-```bash
-sudo ufw enable
-```
-
-```bash
-sudo apt update
-```
-
-```bash
-sudo apt install tmux
-```
-
-Обновите систему внутри `tmux` — интерактивный диалог или оборванная SSH-сессия прервали первое обновление:
-
-```bash
-tmux new -s upgrade
-```
-
-```bash
+sudo adduser deploy && sudo usermod -aG sudo,docker deploy
+sudo ufw allow 22 && sudo ufw allow 80 && sudo ufw allow 443 && sudo ufw enable
+sudo apt update && sudo apt install tmux unattended-upgrades
+tmux new -s upgrade        # обновлять внутри tmux: обрыв SSH уже прерывал обновление
 sudo DEBIAN_FRONTEND=noninteractive apt upgrade -y
-```
-
-```bash
-sudo apt install unattended-upgrades
-```
-
-```bash
 sudo dpkg-reconfigure -plow unattended-upgrades
 ```
 
-Отключите парольный вход drop-in-файлом `/etc/ssh/sshd_config.d/00-hardening.conf`: sshd берёт первое найденное значение, поэтому имя файла должно сортироваться раньше `50-cloud-init.conf`. Перед отключением паролей убедитесь, что вход по ключу работает во втором терминале.
+Парольный вход отключается drop-in-файлом `00-hardening.conf` (sshd берёт первое найденное значение, имя должно сортироваться раньше `50-cloud-init.conf`). Перед этим убедитесь во втором терминале, что вход по ключу работает:
 
 ```bash
 sudo tee /etc/ssh/sshd_config.d/00-hardening.conf >/dev/null <<'EOF'
 PasswordAuthentication no
 PermitRootLogin prohibit-password
 EOF
+sudo sshd -t && sudo systemctl reload ssh
 ```
 
-Проверьте конфигурацию перед перезапуском:
+Docker публикует порты через iptables в обход `ufw`: наружу открыты только 80 и 443 (и 22). PostgreSQL и backend не публикуются; nginx слушает `127.0.0.1:${HTTP_PORT:-8080}`.
+
+### DNS, код и env
+
+A-запись домена на IPv4 сервера должна существовать до первого запуска (Let's Encrypt проверяет через порт 80, нужен и 443). Checkout:
 
 ```bash
-sudo sshd -t
+sudo mkdir -p /opt/english-for-developers && sudo chown deploy:deploy /opt/english-for-developers
+sudo -u deploy git clone <git-url> /opt/english-for-developers
 ```
 
-```bash
-sudo systemctl reload ssh
-```
+Если ветка не в remote — `git archive --format=tar.gz -o /tmp/efd.tar.gz HEAD`, `scp /tmp/efd.tar.gz deploy@<IP>:/tmp/`, на сервере `tar -xzf /tmp/efd.tar.gz -C /opt/english-for-developers`.
 
-Docker публикует порты через iptables напрямую и обходит `ufw`, поэтому для внешнего доступа достаточно открыть 80 и 443 (плюс 22 для администрирования). PostgreSQL и backend не публикуются вовсе; nginx остаётся на `127.0.0.1:${HTTP_PORT:-8080}` и снаружи недоступен.
-
-### DNS и env
-
-Запись A домена на IPv4-адрес сервера должна существовать до первого запуска: Let's Encrypt выпустит сертификат, только когда домен указывает на этот сервер, а проверка идёт через порт 80 (нужен и 443).
-
-Создайте checkout:
+`.env.production` создаётся от `deploy` в каталоге checkout, пароль не печатается:
 
 ```bash
-sudo mkdir -p /opt/english-for-developers
-```
-
-```bash
-sudo chown deploy:deploy /opt/english-for-developers
-```
-
-```bash
-sudo -u deploy git clone <git-url-репозитория> /opt/english-for-developers
-```
-
-Если ветка ещё не отправлена в remote, передайте код через `git archive` и `scp` (первые две команды — на машине разработчика, третья — на сервере):
-
-```bash
-git archive --format=tar.gz -o /tmp/efd.tar.gz HEAD
-```
-
-```bash
-scp /tmp/efd.tar.gz deploy@<IP>:/tmp/
-```
-
-```bash
-tar -xzf /tmp/efd.tar.gz -C /opt/english-for-developers
-```
-
-Путь без пробелов обязателен: `scripts/vps-job.sh` отказывается работать в каталоге с пробелом.
-
-Создайте `.env.production` от имени `deploy` в каталоге checkout, с паролем, который нигде не печатается:
-
-```bash
-cd /opt/english-for-developers
-```
-
-```bash
-umask 077
-```
-
-```bash
+cd /opt/english-for-developers && umask 077
 cat > .env.production <<EOF
 POSTGRES_DB=english_for_developers
 POSTGRES_USER=english_dev
@@ -423,329 +227,112 @@ DOMAIN=demo.example.com
 EXPECTED_ORIGIN=https://demo.example.com
 TELEGRAM_CLIENT_ID=
 EOF
+chmod 600 .env.production
 ```
 
-```bash
-chmod 600 /opt/english-for-developers/.env.production
-```
+`DOMAIN` обязателен для `compose.vps.yaml`; `EXPECTED_ORIGIN` = `https://<DOMAIN>`.
 
-Замените `demo.example.com` на свой домен. `DOMAIN` обязателен для `deploy/compose.vps.yaml`, а `EXPECTED_ORIGIN` должен быть равен `https://<DOMAIN>`.
+### Ручной выпуск (запасной вариант)
 
-### Выпуск
+Порядок тот же, что в «Порядке релиза», но с VPS-функцией `dc`. Нюансы:
 
-Используйте оба compose-файла: базовый и VPS-override (`deploy/compose.vps.yaml` добавляет контейнер `caddy` и монтирует `deploy/trusted-proxies.vps.conf`).
-
-Чтобы не набирать команду целиком, определите функцию оболочки: в zsh команда, сохранённая в переменной, не разбивается на слова, поэтому переменная не подходит; после нового входа функцию нужно определить заново.
-
-```bash
-dc() { docker compose --env-file .env.production -f deploy/compose.production.yaml -f deploy/compose.vps.yaml "$@"; }
-```
-
-Собрать образы:
-
-```bash
-docker compose --env-file .env.production -f deploy/compose.production.yaml -f deploy/compose.vps.yaml build
-```
-
-Поднять PostgreSQL:
-
-```bash
-docker compose --env-file .env.production -f deploy/compose.production.yaml -f deploy/compose.vps.yaml up -d postgres
-```
-
-Применить миграции:
-
-```bash
-docker compose --env-file .env.production -f deploy/compose.production.yaml -f deploy/compose.vps.yaml run --rm migrate
-```
-
-Импортировать контент:
-
-```bash
-docker compose --env-file .env.production -f deploy/compose.production.yaml -f deploy/compose.vps.yaml run --rm import-content
-```
-
-Запустить backend, proxy и Caddy:
-
-```bash
-docker compose --env-file .env.production -f deploy/compose.production.yaml -f deploy/compose.vps.yaml up -d
-```
-
-После обновления кода на сервере выполните `dc build`, затем `dc up -d --wait` (при ручном выпуске, если Docker Hub доступен; иначе см. «Образы из GHCR» ниже). Если вы меняли смонтированный файл (`deploy/Caddyfile`), дополнительно перезапустите контейнер: `dc restart caddy`, иначе он продолжит читать старую версию файла.
-
-Если стек уже был запущен без VPS-override, перед первым `up` с ним выполните `down`: override меняет подсеть сети `default` на `172.30.50.0/24`, и переключение работающего стека ломает сеть. Используйте именно `down`, а не `down -v`: `-v` удаляет том `postgres_data` с базой. На свежем сервере просто начните сразу с двух файлов.
-
-```bash
-docker compose --env-file .env.production -f deploy/compose.production.yaml -f deploy/compose.vps.yaml down
-```
-
-Настройка выпуска через GitHub Actions описана в разделе [«Автоматический выпуск»](#автоматический-выпуск).
+- На российском VPS слои с Docker Hub не скачиваются (CDN отвечает таймаутом), `dc build` на сервере может не работать — используйте образы из GHCR (ниже).
+- После обновления кода: `dc build` (если Docker Hub доступен), затем `dc up -d --wait`. Изменили смонтированный файл (`deploy/Caddyfile`) — `dc restart caddy`: bind-mount файла держит старый inode.
+- Если стек раньше работал без VPS-override, перед первым `up` с ним выполните `dc down` (не `-v`): override меняет подсеть сети `default` на `172.30.50.0/24`. На свежем сервере начинайте сразу с двух файлов.
 
 ### Автоматический выпуск
 
-После успешного CI для push в `main` workflow `Deploy` подключается к серверу по SSH и запускает `scripts/vps-deploy.sh` для коммита, который прошёл CI.
-Сначала задание `build-images` собирает образы `backend` и `proxy` для этого коммита и публикует их в GHCR как `ghcr.io/mik-en/efd-backend:<sha>` и `ghcr.io/mik-en/efd-proxy:<sha>`. Сервер ничего не собирает. Скрипт делает бэкап, обновляет код через fast-forward, выполняет `pull`, `migrate`, `import-content` и `up --wait`.
-Если изменился `deploy/Caddyfile`, скрипт перезапускает Caddy. Затем он проверяет `DEPLOY_HEALTH_URL`, если адрес задан.
-При сбое после обновления скрипт возвращает код к предыдущему коммиту и поднимает образы предыдущего выпуска (их SHA записан в `.deployed-sha` в корне checkout; при первом выпуске используются локально собранные образы `:local`).
-Схема БД остаётся на версии, достигнутой к моменту сбоя. Для её отката восстановите БД из бэкапа по разделу [«Откат схемы и контента»](#откат-схемы-и-контента).
-Для ручного запуска откройте Actions → Deploy → Run workflow, выберите `main` и запустите выпуск текущего коммита ветки.
+После успешного CI на push в `main` workflow `Deploy`:
 
-**Настройка сервера**
+1. Задание `build-images` собирает `backend` и `proxy` для коммита и публикует `ghcr.io/mik-en/efd-backend:<sha>` и `ghcr.io/mik-en/efd-proxy:<sha>`; сервер ничего не собирает.
+2. По SSH запускается `scripts/vps-deploy.sh`: бэкап → fast-forward кода → `pull` → `migrate` → `import-content` → `up --wait`; при изменении `deploy/Caddyfile` перезапуск Caddy; проверка `DEPLOY_HEALTH_URL`, если задан.
+3. При сбое код возвращается к предыдущему коммиту и поднимаются образы предыдущего выпуска (их SHA — в `.deployed-sha`; при первом выпуске — локальные `:local`). Схема БД остаётся на версии момента сбоя: откат — из бэкапа («Откат схемы и контента»).
 
-Создайте отдельный ключ на машине разработчика.
+Ручной запуск: Actions → Deploy → Run workflow → `main`.
+
+**Настройка сервера.** Отдельный ключ на машине разработчика:
 
 ```bash
 ssh-keygen -t ed25519 -f ~/.ssh/efd_deploy -N '' -C github-actions-deploy
 ```
 
-Добавьте открытый ключ из `~/.ssh/efd_deploy.pub` в `/home/deploy/.ssh/authorized_keys` одной строкой. Подставьте данные открытого ключа вместо `AAAA…`.
+В `/home/deploy/.ssh/authorized_keys` одной строкой (вместо `AAAA…` — открытый ключ из `efd_deploy.pub`); ключ может только запускать деплой, без shell и проброса портов:
 
 ```text
 restrict,command="/opt/english-for-developers/scripts/vps-deploy.sh" ssh-ed25519 AAAA… github-actions-deploy
 ```
 
-Ключ может только запускать деплой. Shell и проброс портов недоступны.
-Один раз выполните `git pull` вручную от имени `deploy` в `/opt/english-for-developers`, чтобы в checkout появился `scripts/vps-deploy.sh`.
+Один раз вручную `git pull` от `deploy` в checkout (чтобы появился `scripts/vps-deploy.sh`). Сервер должен получать код без пароля (публичный репозиторий по HTTPS или read-only ключ GitHub): проверьте `git fetch origin main`. В `.env.production` задайте `DEPLOY_HEALTH_URL=https://<домен>/` и `BACKUP_DIR=/home/deploy/backups/english-for-developers` (тот же, что у cron, иначе скрипт пишет в `/var/backups` без прав). **Не делайте `git pull` на сервере вручную перед выпуском:** если HEAD уже равен целевому коммиту, скрипт напишет `already at <sha>` и ничего не выкатит.
+
+**Настройка GitHub.** Окружение `production` (Settings → Environments), секреты: `DEPLOY_HOST`, `DEPLOY_USER` (`deploy`), `DEPLOY_SSH_KEY` (закрытый ключ), `DEPLOY_KNOWN_HOSTS`, `DEPLOY_PORT` (если не 22). Известные хосты получайте и сверяйте:
 
 ```bash
-git pull
+ssh-keyscan -t ed25519 <host> > efd_known_hosts      # с -p <порт>, если нестандартный
+ssh-keygen -lf efd_known_hosts                       # отпечаток локально
+ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub     # на сервере; должен совпасть
 ```
 
-Для проверки сайта после выпуска задайте `DEPLOY_HEALTH_URL=https://<домен>/` в `.env.production`.
-Сервер должен получать код без запроса пароля. Для этого подойдёт публичный репозиторий по HTTPS или ключ GitHub с доступом только на чтение.
-Проверьте из checkout от имени `deploy`.
+После настройки удалите закрытый ключ с машины разработчика или храните в защищённом месте.
 
-```bash
-git fetch origin main
-```
+**Образы из GHCR.** После первой публикации сделайте пакеты `efd-backend` и `efd-proxy` публичными (GitHub → Packages → Package settings; секретов в образах нет), иначе серверу нужен `docker login ghcr.io` с токеном `read:packages`. Проверка: `docker pull ghcr.io/mik-en/efd-backend:<sha>`.
 
-**Настройка GitHub**
-
-Создайте окружение `production` в Settings → Environments. Добавьте в него секреты.
-
-- `DEPLOY_HOST` — адрес сервера.
-- `DEPLOY_USER` — `deploy`.
-- `DEPLOY_SSH_KEY` — содержимое закрытого ключа `~/.ssh/efd_deploy`.
-- `DEPLOY_KNOWN_HOSTS` — проверенный вывод `ssh-keyscan`.
-- `DEPLOY_PORT` — порт SSH, если он отличается от `22`.
-
-Сохраните строки ключа хоста на машине разработчика. Если используется другой порт, передайте его через `-p`.
-
-```bash
-ssh-keyscan -t ed25519 <host> > efd_known_hosts
-```
-
-Посмотрите отпечаток сохранённого ключа.
-
-```bash
-ssh-keygen -lf efd_known_hosts
-```
-
-Сверьте его с отпечатком, полученным напрямую на сервере.
-
-```bash
-ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
-```
-
-Если отпечатки совпадают, запишите содержимое `efd_known_hosts` в `DEPLOY_KNOWN_HOSTS`. После настройки удалите закрытый ключ с машины разработчика или храните его в защищённом месте.
-
-**Образы из GHCR**
-
-С российского VPS не скачиваются слои образов с Docker Hub (CDN отвечает таймаутом), поэтому `docker build` на сервере не работает. Образы собирает GitHub Actions, где Docker Hub доступен, а сервер скачивает их из `ghcr.io`.
-
-После первой публикации откройте GitHub → Packages → `efd-backend` и `efd-proxy` → Package settings и сделайте пакеты публичными (в образах нет секретов, исходный код открыт), иначе серверу понадобится `docker login ghcr.io` с токеном `read:packages`. Проверьте скачивание на сервере.
-
-```bash
-docker pull ghcr.io/mik-en/efd-backend:<sha>
-```
-
-Задайте каталог бэкапов в `.env.production`, тот же, что у cron, иначе скрипт попробует писать в `/var/backups` без прав: `BACKUP_DIR=/home/deploy/backups/english-for-developers`.
-
-Не выполняйте `git pull` на сервере вручную перед выпуском: если HEAD уже равен целевому коммиту, скрипт напишет `already at <sha>` и ничего не выкатит.
-
-**Коды завершения**
-
-Логи доступны в запуске `Deploy` на вкладке Actions.
+**Коды завершения** (логи — в запуске `Deploy`):
 
 | Код | Результат и действие |
 | --- | --- |
-| `0` | Выпуск завершён. Проверьте сайт. |
-| `1` | Код откатился. Устраните причину по логам. Если нужен откат схемы, восстановите БД из бэкапа. |
-| `2` | Не выполнено предварительное условие. Проверьте причину в логах и исправьте её перед повтором. |
-| `3` | Уже идёт другой выпуск. Дождитесь его завершения и повторите запуск при необходимости. |
-| `4` | Выпуск и откат завершились ошибкой. Восстановите рабочее состояние вручную на сервере. |
+| `0` | Выпуск завершён, проверьте сайт |
+| `1` | Код откатился; устраните причину по логам; нужен откат схемы — восстановите БД из бэкапа |
+| `2` | Не выполнено предварительное условие; исправьте по логам и повторите |
+| `3` | Уже идёт другой выпуск; дождитесь и повторите |
+| `4` | Выпуск и откат завершились ошибкой; восстановите рабочее состояние вручную на сервере |
 
-Изменения в `scripts/vps-deploy.sh` действуют со следующего выпуска. Текущий выпуск запускает копию скрипта, которая уже была на сервере до fast-forward.
-Если скрипт на сервере сломан, обновите его вручную через `git pull`, как при обычном выпуске.
-
-Ручной выпуск из раздела [«Выпуск»](#выпуск) остаётся запасным вариантом.
+Изменения `scripts/vps-deploy.sh` действуют со следующего выпуска (запускается копия, бывшая на сервере до fast-forward). Если скрипт на сервере сломан — обновите его вручную через `git pull`.
 
 ### Проверка после выпуска
 
-Выпуск сертификата может занять около минуты. Логи Caddy:
-
 ```bash
-docker compose --env-file .env.production -f deploy/compose.production.yaml -f deploy/compose.vps.yaml logs caddy
+dc logs caddy                                   # сертификат выпускается около минуты
+curl -I https://<домен>/                        # HTTP/2 200, strict-transport-security: max-age=31536000
+curl -I http://<домен>/                         # 308 на https://
 ```
 
-HTTPS:
+Лимит логинов — восемь попыток с разными подделанными `X-Forwarded-For` (Caddy перезаписывает его реальным адресом):
 
 ```bash
-curl -I https://demo.example.com/
+for ip in 1.1.1.1 2.2.2.2 3.3.3.3 4.4.4.4 5.5.5.5 6.6.6.6 7.7.7.7 8.8.8.8; do curl -4 -s -o /dev/null -w '%{http_code}\n' -X POST https://<домен>/api/v1/auth/login -H "X-Forwarded-For: $ip" -H 'Origin: https://<домен>' -H 'Content-Type: application/json' -d '{"username":"rate_check","password":"wrong-password-123"}'; done
 ```
 
-Ожидается `HTTP/2 200` и заголовок `strict-transport-security: max-age=31536000`.
-
-Перенаправление с HTTP:
-
-```bash
-curl -I http://demo.example.com/
-```
-
-Ожидается `308` с перенаправлением на `https://…`.
-
-Лимит логинов: восемь попыток с разными подделанными `X-Forwarded-For` (Caddy перезаписывает заголовок реальным TCP-адресом клиента):
-
-```bash
-for ip in 1.1.1.1 2.2.2.2 3.3.3.3 4.4.4.4 5.5.5.5 6.6.6.6 7.7.7.7 8.8.8.8; do curl -s -o /dev/null -w '%{http_code}\n' -X POST https://demo.example.com/api/v1/auth/login -H "X-Forwarded-For: $ip" -H 'Origin: https://demo.example.com' -H 'Content-Type: application/json' -d '{"username":"rate_check","password":"wrong-password-123"}'; done
-```
-
-Ожидается: первые шесть ответов приходят от backend (здесь это `403`: у запроса нет cookie браузерной сессии и CSRF-токена, поэтому он отклоняется приложением — для проверки лимита код ответа backend не важен), затем `429`; подделка `X-Forwarded-For` лимит не обходит.
+Ожидается: первые шесть ответов от backend (`403`: нет cookie и CSRF, для лимита код не важен), затем `429`; подделка заголовка лимит не обходит. Если на сервере медленный DNS (около 5 с на запрос), лимит 5/мин не сработает: запускайте с `--resolve <домен>:443:127.0.0.1` и после паузы около минуты. Дополнительно: `POST /api/v1/browser-session` отдаёт `201` с cookie `__Host-eds_session` (`HttpOnly; Secure; SameSite=lax`), `cache-control: no-store`, HSTS и CSP; `www` → apex (`301`).
 
 ### Расписание
 
-Установите файл расписания (имя без точки, владелец root, права 644):
+Backup 03:15 и cleanup 03:45 (время сервера, на VPS — UTC): дамп снимается до удаления сессий. Вариант с `/etc/cron.d` (файл `deploy/vps/efd.cron`, имя без точки, владелец root, права 644; замените `deploy` и путь checkout на реальные):
 
 ```bash
 sudo install -m 644 deploy/vps/efd.cron /etc/cron.d/english-for-developers
-```
-
-Перед установкой замените в файле `deploy` на реального пользователя размещения и `/opt/english-for-developers` на реальный путь checkout. Создайте лог и каталог копий:
-
-```bash
 sudo install -m 640 -o deploy -g adm /dev/null /var/log/efd-jobs.log
+sudo mkdir -p /var/backups/english-for-developers && sudo chown deploy:deploy /var/backups/english-for-developers
 ```
 
-```bash
-sudo mkdir -p /var/backups/english-for-developers
-```
-
-```bash
-sudo chown deploy:deploy /var/backups/english-for-developers
-```
-
-Сначала выполните обе задачи вручную от имени `deploy`:
+Если у `deploy` нет `sudo` без пароля, то же расписание ставится в пользовательский crontab `deploy` (строки без поля пользователя; `BACKUP_DIR` и лог — в домашнем каталоге, например `/home/deploy/efd-jobs.log`). Перед включением выполните задачи вручную и убедитесь, что они печатают `backup ok: <путь>` и `cleanup completed: …`:
 
 ```bash
 sudo -u deploy /opt/english-for-developers/scripts/vps-job.sh backup
-```
-
-```bash
 sudo -u deploy /opt/english-for-developers/scripts/vps-job.sh cleanup
 ```
 
-`backup` печатает `backup ok: <путь>` и оставляет 7 новейших дампов; `cleanup` печатает `cleanup completed: runs=… steps=… sessions=…`. Обе команды уже проверены на локальном стеке (2026-11-19).
-
-По расписанию (время — локальное время сервера, на VPS это UTC) backup стартует в 03:15, cleanup — в 03:45: дамп снимается до удаления сессий. Фактическое срабатывание cron ещё не проверялось. На следующий день посмотрите лог:
-
-```bash
-sudo tail -n 50 /var/log/efd-jobs.log
-```
+Для блокировки задач нужен `flock` (есть на Linux). После первого срабатывания посмотрите лог (`tail -n 50`).
 
 ### Копия вне сервера
 
-Дамп лежит на том же диске, что и БД: при отказе диска сервера потеряются и база, и все локальные копии. Регулярно забирайте свежие дампы на свой компьютер по SSH:
+Дамп лежит на том же диске, что и БД: при отказе диска пропадут база и все локальные копии. Забирайте дампы на свой компьютер (не автоматизировано, например раз в неделю):
 
 ```bash
 rsync -avz --progress deploy@<IPv4-сервера>:/var/backups/english-for-developers/ ~/efd-backups/
 ```
 
-Это не автоматизировано: запускайте команду периодически (например, раз в неделю) на своей машине. У провайдера могут быть платные snapshot-копии — их цену проверьте в консоли.
+У провайдера могут быть платные snapshot-копии (цену смотрите в консоли). Пока копия не вынесена с сервера, она не защищает от отказа диска.
 
-RPO честно: при ежедневном backup теряется до ~24 ч данных, записанных после последнего дампа. Пока копия не вынесена с сервера, она не защищает от отказа диска.
+### Ограничения
 
-### Проверка восстановления на VPS
-
-Перед тем как считать демо готовым, повторите на VPS проверку из раздела «Проверка восстановления»: восстановите свежий дамп в новую scratch-БД, сравните счётчики, версии и хеш контента, ревизию alembic, проверьте вход и сохранённый результат, затем удалите scratch-БД. На реальном VPS выполнено 2026-11-21 (см. «Что подтверждено и что нет»).
-
-### Что подтверждено и что нет
-
-Проверено локально 2026-11-19 на полном compose-стеке с `DOMAIN=localhost` (внутренний CA Caddy, без Let's Encrypt):
-
-- HTTPS отвечает `HTTP/2 200`; присутствуют `strict-transport-security: max-age=31536000`, `cache-control: no-store`, CSP и `X-Frame-Options`.
-- `http://` получает `308` с перенаправлением на `https://`.
-- Восемь логинов через Caddy с разными подделанными `X-Forwarded-For`: шесть ответов backend, затем `429` — лимит не обойден.
-- nginx логирует реальный TCP-peer, а не адрес Caddy и не подделанный адрес; запрос напрямую к nginx из не-Caddy контейнера с подделанным `X-Forwarded-For` атрибутируется собственному адресу отправителя.
-- `scripts/vps-job.sh backup` создал проверенный custom-format дамп с правами `600` и напечатал `backup ok: <путь>`; `scripts/vps-job.sh cleanup` напечатал `cleanup completed: runs=0 steps=0 sessions=0`.
-
-Ограничения:
-
-- Посетители с VPN могут не открыть сайт: некоторые VPN режут трафик на небольшие диапазоны IP хостинга или необычные домены; это вне контроля сервера — на самом сервере Caddy отвечает любому Host с `308`/`200`.
-
-Docker Hub с российского хоста был доступен: образ `hello-world` скачан.
-
-Проверено на реальном VPS 2026-11-21 (`engfordevelopers.ru`):
-
-- Сертификаты Let's Encrypt для apex и `www`, `www` → apex (`301`), `http` → `https` (`308`), все четыре сервиса Healthy.
-- Лимит логинов: восемь запросов с подделанными `X-Forwarded-For` дали шесть `403` и затем `429`. Запускайте с `curl -4 --resolve <домен>:443:127.0.0.1` и после паузы около минуты: из-за медленного DNS на сервере каждый запрос без этого занимает около 5 секунд, и лимит 5 в минуту не срабатывает.
-- `POST /api/v1/browser-session` отдаёт `201`, cookie `__Host-eds_session` с `HttpOnly; Secure; SameSite=lax`, `cache-control: no-store`, HSTS и CSP.
-- `scripts/vps-job.sh backup` и `cleanup` отработали вручную на Linux с `flock`; дамп с правами `600`.
-- Восстановление: свежий дамп восстановлен в новую БД `restore_check_*`, число строк во всех таблицах и ревизия alembic (`0002_unanswered_step`) совпали, scratch-БД удалена. Ограничение: рабочая БД на тот момент не содержала аккаунтов и прохождений (все счётчики кроме контента были 0), поэтому проверка подтверждает схему и контент, но не данные пользователей.
-- Расписание установлено в пользовательский crontab `deploy` (без `sudo`): backup 03:15 UTC, cleanup 03:45 UTC, `BACKUP_DIR=/home/deploy/backups/english-for-developers`, лог `/home/deploy/efd-jobs.log`. Это вариант без `/etc/cron.d`; он равнозначен файлу `deploy/vps/efd.cron`, но строки без поля пользователя.
-- Копия дампа скопирована вне сервера (`rsync` на машину разработчика).
-- Перезагрузка VPS (`sudo reboot`, 2026-11-21): через две минуты postgres, backend, proxy и caddy `Up` (три из них `healthy`) без ручных действий, `cron` активен, crontab на месте, HTTPS отвечает `HTTP/2 200`, данные и ревизия alembic (`0002_unanswered_step`) сохранены.
-- Фактический CI run на коммите `fa9c457` успешен: https://github.com/MIK-EN/financial-reconciliation/actions/runs/44882821016.
-
-Ещё не сделано:
-
-- Фактическое срабатывание cron (первый запуск — 03:15 UTC следующей ночью; проверить `/home/deploy/efd-jobs.log`).
-- Регулярная копия вне сервера (сейчас разовая).
-- Проход сайта в чистом браузере.
-- Проверка восстановления на данных с реальными аккаунтами.
-
-## Проверка восстановления
-
-Повторяемая проверка (выполнена 2026-11-18 на синтетической БД с одним аккаунтом и завершённым результатом):
-
-1. Восстановить копию в новую (scratch) БД.
-
-```bash
-PGUSER=english_dev PGDATABASE=english_for_developers PG_EXEC="docker exec -i english-for-developers-prod-postgres-1" ./scripts/restore.sh /var/backups/english-for-developers/english_for_developers-20261118T030000Z.dump restore_check_20261118
-```
-
-`restore.sh` создаёт БД; отказывается от существующей БД, имени исходной БД (`PGDATABASE`), зарезервированных и невалидных имён; ничего не перезаписывает.
-
-2. Сравнить число строк в `users`, `runs`, шагах с ответами и пакетах контента, версию и хеш контента (`onboarding-v1`, `f35ec091…`) и ревизию alembic (`0002_unanswered_step`) между исходной и восстановленной БД — они совпали.
-
-3. Запустить второй backend из образа `english-for-developers-backend:local` в той же compose-сети с `-e DATABASE_URL=...` (на восстановленную БД), `-e APP_ENV=production` и `-e EXPECTED_ORIGIN=...`. Вход синтетического аккаунта прошёл (неверный пароль — `401`), а JSON сохранённого результата побайтово совпал с исходным.
-
-4. Удалить scratch-БД.
-
-```bash
-docker exec english-for-developers-prod-postgres-1 dropdb -U english_dev restore_check_20261118
-```
-
-Повторяйте после каждого изменения схемы и не реже раза в месяц.
-
-## Восстановление production (вручную)
-
-Автоматического восстановления production нет, и оно не выполнялось. Порядок оператора:
-
-1. Остановить `proxy` и `backend`.
-2. Свежей копией через `restore.sh` восстановить данные в НОВОЕ имя БД; существующие БД не перезаписываются.
-3. Проверить данные по чек-листу выше.
-4. Указать новое имя в `POSTGRES_DB` в env-файле.
-5. Запустить `backend`, затем `proxy`.
-6. Старую БД хранить до подтверждения.
-
-## Откат схемы и контента
-
-`alembic downgrade` ревизии `0001_onboarding_storage` удаляет таблицы (потеря данных), откат `0002` — no-op. Поэтому откат плохого релиза — восстановление из копии, а не `alembic downgrade`; снимайте свежую копию непосредственно перед каждой миграцией.
-
-Публикация новой версии контента не меняет сохранённые прохождения: контент неизменяем и версионируется.
-
-### Обновление ключей Telegram на VPS
-
-Если VPS не может подключиться к oauth.telegram.org, ключи для проверки подписи доставляет задача GitHub Actions **Refresh Telegram signing keys**. Она скачивает публичный JWKS по HTTPS каждый час и после успешной выкладки, затем передаёт его по SSH командой `refresh-telegram-keys`. Обновление файла атомарное. Backend читает его из каталога, подключённого только для чтения. Токены пользователей обрабатывает только backend.
-
-Для немедленного обновления запустите задачу вручную на main. Проверьте время файла `deploy/telegram-keys/jwks.json` на VPS. Через шесть часов с последнего обновления backend снова обращается к официальному endpoint. В памяти ключи могут оставаться ещё до одной минуты. При недоступности обоих источников войти через Telegram не удастся.
+Посетители с VPN могут не открыть сайт: часть VPN режет трафик на небольшие диапазоны IP хостинга или необычные домены; на самом сервере Caddy отвечает любому Host. Причина не доказана, ограничение принято владельцем (`decisions.md`).
