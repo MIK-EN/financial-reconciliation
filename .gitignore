@@ -27,11 +27,15 @@ frontend/test-results/
 # Local planning history excluded from the published documentation.
 /docs/archive/setup/initial-design.md
 /docs/archive/setup/initial-plan.md
-/docs/product-scope.md
 
-# Local project collaboration instructions.
+# Local project collaboration instructions and agent memory.
 /AGENTS.md
+/CLAUDE.md
 /HUMAN.MD
+/GOALS.md
+/BACKLOG.md
+/Knowledge/
+/Tasks/
 
 .tools/
 

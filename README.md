@@ -192,12 +192,12 @@ PY
 
 ## CI и дальнейшие шаги
 
-В `.github/workflows/ci.yml` есть job `e2e` с Playwright/Chromium — он добавлен в задаче 8, но удалённо ещё не запускался; там же Python-проверки с PostgreSQL 17. Стек выпущен на одном VPS (Caddy, Let's Encrypt) на домене `engfordevelopers.ru` (недоступность через VPN принята как ограничение); cron-резервное копирование на сервере и проверка восстановления там ещё не выполнены. Коммиты и push выполняются только по запросу пользователя.
+CI (`.github/workflows/ci.yml`): Python-проверки на PostgreSQL 17 и e2e Playwright/Chromium. Сайт выпущен на одном VPS (Caddy, Let's Encrypt) на `engfordevelopers.ru`; после зелёного CI на `main` workflow `Deploy` выкладывает его автоматически (см. [runbook](docs/runbook.md)). Недоступность через VPN принята как ограничение. Коммиты и push выполняются только по запросу пользователя.
 
 ## Документация
 
 - [Технический дизайн](docs/design.md)
-- [Пошаговый план](docs/plan.md)
 - [Runbook эксплуатации](docs/runbook.md)
-- [Тексты и методические ограничения](docs/onboarding-content.md)
+- [Решения](docs/decisions.md)
+- [Инженерные уроки](docs/engineering-lessons.md)
 - [Текущее состояние](docs/STATUS.md)
