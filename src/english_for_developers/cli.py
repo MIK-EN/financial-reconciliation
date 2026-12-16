@@ -13,6 +13,12 @@ from sqlalchemy.exc import SQLAlchemyError
 from english_for_developers.content.importer import import_bundle
 from english_for_developers.content.schema import ContentBundle
 from english_for_developers.content.validation import validate_bundle
+from english_for_developers.reader.dictionary import (
+    import_dictionary,
+    prepare,
+    read_files,
+    smoke_check,
+)
 from english_for_developers.storage.cleanup import cleanup_expired_sessions
 from english_for_developers.storage.database import make_session_factory
 from english_for_developers.trainer.content import TrainerContent
@@ -46,6 +52,14 @@ def _parser() -> argparse.ArgumentParser:
         if command == "import":
             trainer_command.add_argument("--activate", action="store_true")
 
+    dictionary = groups.add_parser("dictionary", help="manage the reader dictionary")
+    dictionary_commands = dictionary.add_subparsers(dest="command", required=True)
+    for command in ("validate", "import"):
+        dictionary_command = dictionary_commands.add_parser(command)
+        dictionary_command.add_argument(
+            "directory", type=Path, nargs="?", default=Path("content/dictionary")
+        )
+
     sessions = groups.add_parser("sessions", help="manage browser sessions")
     session_commands = sessions.add_subparsers(dest="command", required=True)
     session_commands.add_parser("cleanup", help="delete anonymous onboarding data past retention")
@@ -71,6 +85,9 @@ def main(argv: Sequence[str] | None = None) -> int:
 
         if args.group == "trainer":
             return _trainer_command(args)
+
+        if args.group == "dictionary":
+            return _dictionary_command(args)
 
         bundle = _load_bundle(args.path)
         if args.command == "validate":
@@ -98,6 +115,23 @@ def main(argv: Sequence[str] | None = None) -> int:
     except SQLAlchemyError:
         print("error: database operation failed", file=sys.stderr)
         return 1
+
+
+def _dictionary_command(args: argparse.Namespace) -> int:
+    files = read_files(args.directory)
+    if args.command == "validate":
+        prepared = prepare(files)
+        print(f"valid dictionary entries={len(prepared.rows)} sha256:{prepared.sha256}")
+        return 0
+    database_url = os.environ.get("DATABASE_URL")
+    if not database_url:
+        raise ValueError("Set DATABASE_URL before importing the dictionary")
+    with make_session_factory(database_url).begin() as session:
+        result = import_dictionary(session, files)
+        smoke_check(session, expect_wiktionary=files.wiktionary is not None)
+    action = "imported" if result.imported else "unchanged"
+    print(f"{action} dictionary entries={result.entries} sha256:{result.sha256}")
+    return 0
 
 
 def _trainer_command(args: argparse.Namespace) -> int:

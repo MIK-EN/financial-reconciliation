@@ -308,3 +308,28 @@ Index(
     unique=True,
     postgresql_where=text("answered_at IS NULL"),
 )
+
+
+class DictionaryEntry(Base):
+    __tablename__ = "dictionary_entries"
+    __table_args__ = (
+        CheckConstraint("rank BETWEEN 1 AND 3", name="rank_range"),
+        CheckConstraint("source IN ('glossary', 'wiktionary')", name="source_known"),
+        CheckConstraint("lemma = lower(lemma)", name="lemma_lowercase"),
+    )
+
+    lemma: Mapped[str] = mapped_column(String(64), primary_key=True)
+    rank: Mapped[int] = mapped_column(SmallInteger, primary_key=True)
+    translation: Mapped[str] = mapped_column(String(200), nullable=False)
+    source: Mapped[str] = mapped_column(String(16), nullable=False)
+
+
+class DictionaryVersion(Base):
+    __tablename__ = "dictionary_version"
+    __table_args__ = (
+        CheckConstraint("id = 1", name="singleton_row"),
+        CheckConstraint("length(content_sha256) = 64", name="content_sha256_length"),
+    )
+
+    id: Mapped[int] = mapped_column(SmallInteger, primary_key=True)
+    content_sha256: Mapped[str] = mapped_column(String(64), nullable=False)

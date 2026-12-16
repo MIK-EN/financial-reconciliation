@@ -1,0 +1,297 @@
+# IT-глоссарий: lemma<TAB>перевод[<TAB>перевод...] (1–3 значения, первое главное).
+# Первые 100 строк — карточки frontend/src/vocabulary/catalog.ts (тест следит за совпадением).
+# Ключ — лемма, которую выдаёт reader/text.py (simplemma); тест проверяет, что это так.
+variable	переменная
+function	функция
+value	значение
+string	строка текста
+integer	целое число
+array	массив
+loop	цикл
+condition	условие
+return	возвращать
+argument	аргумент
+parameter	параметр
+object	объект
+property	свойство
+method	метод
+class	класс
+type	тип
+constant	константа
+expression	выражение
+scope	область видимости
+import	импортировать
+file	файл
+folder	папка
+path	путь
+directory	каталог
+extension	расширение файла
+create	создавать
+rename	переименовывать
+delete	удалять
+copy	копировать
+move	перемещать
+save	сохранять
+read	читать
+write	записывать
+command	команда
+install	устанавливать
+package	пакет
+permission	разрешение на доступ
+archive	архив
+root	корневой каталог
+output	вывод
+request	запрос
+response	ответ
+server	сервер
+client	клиент
+browser	браузер
+address	адрес
+domain	домен
+port	порт
+connection	соединение
+timeout	время ожидания
+header	заголовок
+body	тело сообщения
+token	токен доступа
+session	сеанс
+cache	кеш
+redirect	перенаправлять
+upload	загружать на сервер
+download	скачивать
+network	сеть
+endpoint	точка доступа к API
+database	база данных
+table	таблица
+row	строка таблицы
+column	столбец
+record	запись
+field	поле
+key	ключ
+index	индекс
+query	запрос к базе данных
+insert	вставлять
+update	обновлять
+select	выбирать
+filter	фильтровать
+sort	сортировать
+join	соединять таблицы
+schema	схема данных
+constraint	ограничение
+transaction	транзакция
+backup	резервная копия
+restore	восстанавливать
+task	задача
+issue	проблема
+bug	ошибка в программе
+fix	исправлять
+feature	новая возможность
+branch	ветка
+commit	коммит
+merge	объединять
+review	проверка кода
+approve	одобрять
+comment	комментарий
+test	тест
+build	сборка
+release	выпуск версии
+deploy	развёртывать
+version	версия
+repository	репозиторий
+conflict	конфликт
+deadline	крайний срок
+feedback	обратная связь
+algorithm	алгоритм
+alias	псевдоним
+alert	оповещение	предупреждение
+annotation	аннотация
+application	приложение
+asynchronous	асинхронный
+attribute	атрибут
+authentication	аутентификация
+authorization	авторизация
+backend	серверная часть
+frontend	клиентская часть
+binary	двоичный	бинарный
+boolean	логическое значение
+bottleneck	узкое место
+breakpoint	точка останова
+buffer	буфер
+byte	байт
+callback	функция обратного вызова
+certificate	сертификат
+checksum	контрольная сумма
+cluster	кластер
+cookie	файл cookie
+compiler	компилятор
+compile	компилировать
+concurrency	параллельность
+configuration	конфигурация
+config	конфигурация
+container	контейнер
+cursor	курсор
+dashboard	панель мониторинга
+debug	отлаживать
+debugger	отладчик
+decode	декодировать
+decrypt	расшифровать
+default	значение по умолчанию	по умолчанию
+dependency	зависимость
+deprecate	объявлять устаревшим
+deserialize	десериализовать
+developer	разработчик
+digit	цифра
+disk	диск
+docker	докер
+documentation	документация
+encode	кодировать
+encrypt	шифровать
+encryption	шифрование
+engine	движок
+environment	окружение
+error	ошибка
+event	событие
+exception	исключение
+execute	выполнять
+export	экспортировать
+fallback	запасной вариант
+firewall	брандмауэр
+flag	флаг
+float	число с плавающей точкой
+framework	фреймворк
+gateway	шлюз
+handler	обработчик
+hash	хеш
+host	хост
+hotfix	срочное исправление
+identifier	идентификатор
+implementation	реализация
+infrastructure	инфраструктура
+inheritance	наследование
+input	ввод	входные данные
+instance	экземпляр
+interface	интерфейс
+iteration	итерация
+iterate	перебирать
+latency	задержка
+layer	слой
+library	библиотека
+license	лицензия
+linter	линтер
+load	нагрузка	загружать
+log	журнал	записывать в журнал
+login	вход
+logout	выход
+memory	память
+metadata	метаданные
+metric	метрика
+middleware	промежуточный слой
+migration	миграция
+module	модуль
+monitor	отслеживать
+mutable	изменяемый
+namespace	пространство имён
+null	пустое значение
+operator	оператор
+optimize	оптимизировать
+optional	необязательный
+payload	полезная нагрузка
+performance	производительность
+pipeline	конвейер
+plugin	плагин
+pointer	указатель
+policy	политика
+pool	пул
+process	процесс	обрабатывать
+production	рабочая среда
+profile	профиль	профилировать
+protocol	протокол
+proxy	прокси
+queue	очередь
+race	гонка
+rate	частота	ограничение частоты
+recursion	рекурсия
+refactor	рефакторить
+registry	реестр
+regression	регрессия
+reject	отклонять
+replica	реплика
+resolve	разрешать	решать
+resource	ресурс
+retry	повторять попытку	повтор
+rollback	откат
+route	маршрут
+runtime	среда выполнения
+sandbox	песочница
+scale	масштабировать
+script	скрипт
+secret	секрет
+security	безопасность
+serialize	сериализовать
+service	сервис
+setting	настройка
+shell	оболочка
+signature	подпись	сигнатура
+snapshot	снимок
+socket	сокет
+source	источник	исходный код
+stack	стек
+stage	стадия	этап
+state	состояние
+statement	оператор	инструкция
+storage	хранилище
+stream	поток
+syntax	синтаксис
+tag	тег	метка
+template	шаблон
+terminal	терминал
+thread	поток выполнения
+throw	выбрасывать
+timestamp	метка времени
+tool	инструмент
+trace	трассировка
+traffic	трафик
+unit	модуль	единица
+upgrade	обновлять
+usage	использование
+user	пользователь
+validate	проверять
+validation	проверка
+vulnerability	уязвимость
+webhook	вебхук
+workflow	рабочий процесс
+wrapper	обёртка
+assert	утверждать	проверять условие
+assign	присваивать
+cast	приводить тип
+chunk	фрагмент
+clone	клонировать
+crash	сбой
+deadlock	взаимная блокировка
+disable	отключать
+enable	включать
+fetch	получать
+flush	сбрасывать
+fork	ответвление
+hook	хук
+inject	внедрять
+invoke	вызывать
+lint	проверять линтером
+lock	блокировка
+mock	имитация
+parse	разбирать
+patch	патч
+poll	опрашивать
+publish	публиковать
+push	отправлять
+pull	получать изменения
+render	отрисовывать
+revert	откатывать
+schedule	расписание	планировать
+stub	заглушка
+subscribe	подписываться
+sync	синхронизировать
+trigger	триггер	запускать
+unlock	разблокировать
+wait	ждать
+warn	предупреждать

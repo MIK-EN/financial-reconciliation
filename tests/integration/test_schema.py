@@ -27,6 +27,8 @@ EXPECTED_TABLES = {
     "onboarding_runs",
     "onboarding_steps",
     "textbook_progress",
+    "dictionary_entries",
+    "dictionary_version",
     "textbook_releases",
     "users",
 }
