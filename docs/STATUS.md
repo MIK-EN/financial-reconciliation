@@ -12,7 +12,7 @@
 - Аккаунты: логин/пароль (Argon2) и вход через Telegram (OIDC; первый вход создаёт аккаунт, онбординг не обязателен); явный перенос результата.
 - Личный кабинет с активностью, тренажёр рабочих ситуаций (4 темы), карточки учебника Speakout B1 (`docs/trainer.md`, `docs/account-dashboard.md`).
 - Эксплуатация: backup/cleanup по cron, откат кода при сбое выпуска, образы собираются в CI (GHCR).
-- Миграции: `0001`–`0006` в `main` (последняя — `textbook_progress`); `0007_dictionary` — в `main`; `0008_reader` — в ветке T5.
+- Миграции: `0001`–`0006` в `main` (последняя — `textbook_progress`); `0007_dictionary` — в `main`; `0008_reader` — в `main` (PR #34).
 
 ## В работе
 
@@ -20,8 +20,9 @@
   - Сделано (в `main`, PR #31): T1 — кеш фабрики сессий на процесс; T2 — общий `api/auth.py`, textbook на нём, тест 401.
   - Сделано (в `main`, PR #32): T4 — `reader/text.py`, мягкий токенизатор на simplemma.
   - Сделано (в `main`, PR #33): T3 — офлайн-словарь (миграция `0007`, `reader/dictionary.py`, `cli dictionary import`, данные Wiktionary в `content/dictionary/`).
-  - Сделано в ветке `feat/reader-t5-words` (PR ещё не открыт): T5 — миграция `0008_reader`, `reader/words.py` (статьи, слова и встречи, SM-2).
-  - Дальше: backend T6 (`reader_routes`); затем frontend D-T1…D-T9, импорт по ссылке T9, перевод Chrome T8. Следующий шаг — T6 в новой ветке от `main` после слияния T5.
+  - Сделано (в `main`, PR #34): T5 — миграция `0008_reader`, `reader/words.py` (статьи, слова и встречи, SM-2).
+  - Сделано в ветке `feat/reader-t6-routes` (PR ещё не открыт): T6 — `api/reader_routes.py` (`/api/v1/reader`), лимит 256 КБ на extract и documents в app и nginx, rate limit extract.
+  - Дальше: frontend D-T1…D-T9, импорт по ссылке T9, перевод Chrome T8.
 
 ## Открыто
 

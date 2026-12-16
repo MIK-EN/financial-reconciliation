@@ -15,6 +15,7 @@ from enum import IntEnum
 from uuid import UUID, uuid4
 
 from sqlalchemy import delete, func, select
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session, defer
 
@@ -258,6 +259,39 @@ def list_words(
             )
         )
     return list(db.scalars(query.order_by(UserWord.due_at, UserWord.lemma)))
+
+
+def saved_lemmas(db: Session, user_id: UUID) -> list[str]:
+    return list(
+        db.scalars(
+            select(UserWord.lemma).where(UserWord.user_id == user_id).order_by(UserWord.lemma)
+        )
+    )
+
+
+def latest_occurrences(
+    db: Session, user_id: UUID, word_ids: list[UUID], document_id: UUID | None = None
+) -> dict[UUID, tuple[str, UUID | None, str | None]]:
+    """Последняя встреча каждого слова: (предложение, id статьи, название статьи)."""
+    if not word_ids:
+        return {}
+    query = (
+        select(
+            WordOccurrence.word_id,
+            WordOccurrence.sentence,
+            WordOccurrence.document_id,
+            Document.title,
+        )
+        .outerjoin(Document, Document.id == WordOccurrence.document_id)
+        .where(WordOccurrence.user_id == user_id, WordOccurrence.word_id.in_(word_ids))
+        .order_by(
+            WordOccurrence.word_id, WordOccurrence.created_at.desc(), WordOccurrence.id.desc()
+        )
+    )
+    if document_id is not None:
+        query = query.where(WordOccurrence.document_id == document_id)
+    query = query.ext(distinct_on(WordOccurrence.word_id))
+    return {row[0]: (row[1], row[2], row[3]) for row in db.execute(query)}
 
 
 def _owned_word(db: Session, user_id: UUID, word_id: UUID, *, lock: bool = False) -> UserWord:
