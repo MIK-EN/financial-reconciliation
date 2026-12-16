@@ -15,6 +15,10 @@ from typing import Literal
 import simplemma
 
 MAX_TEXT_BYTES = 256 * 1024
+# `extract` cuts the article here, below the 256 KB body limit of `POST /documents`: the client
+# sends the text back as JSON, where `\n` and `"` take two bytes (control characters are
+# stripped in `normalize_text`), and the title and URL need room as well.
+TRUNCATE_BYTES = 120 * 1024
 
 TokenKind = Literal["code"]
 
@@ -59,8 +63,12 @@ _TOKEN = re.compile(
 )
 
 
+_CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+
+
 def normalize_text(text: str) -> str:
-    return text.replace("\r\n", "\n").replace("\r", "\n").replace("\x00", "")
+    """Line breaks to `\\n`; control characters (6 bytes each in JSON) are dropped."""
+    return _CONTROL.sub("", text.replace("\r\n", "\n").replace("\r", "\n"))
 
 
 def truncate_text(text: str, max_bytes: int = MAX_TEXT_BYTES) -> tuple[str, bool]:

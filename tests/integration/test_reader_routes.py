@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from english_for_developers.api.dependencies import get_now
 from english_for_developers.reader import fetch, words
+from english_for_developers.reader.text import TRUNCATE_BYTES
 from english_for_developers.storage.models import (
     DictionaryEntry,
     User,
@@ -65,6 +66,47 @@ def test_extract_is_open_to_guests_and_keeps_code(client) -> None:
     assert {"t": "Deploy", "lemma": "deploy"} in paragraphs[0]
     assert "".join(token["t"] for token in paragraphs[2]) == "Call `connect()` before retrying."
     assert {"t": "`connect()`", "lemma": None, "kind": "code"} in paragraphs[2]
+
+
+def test_extract_returns_the_tokenized_text_and_it_saves_as_the_same_article(client, auth) -> None:
+    # An indented fence and uneven blank lines: gluing tokens back together would lose them.
+    text = "Intro\n\n\n    ```\n\tcode\n\nmore\n```\nAfter the branch.\n"
+    extracted = client.post(f"{BASE}/extract", json={"kind": "paste", "text": text}).json()
+    assert extracted["text"] == text
+    saved = client.post(
+        f"{BASE}/documents",
+        headers=auth,
+        json={"title": extracted["title"], "text": extracted["text"]},
+    ).json()
+    assert saved["text_sha256"] == extracted["text_sha256"]
+    document = client.get(f"{BASE}/documents/{saved['id']}", headers=auth).json()
+    assert document["paragraphs"] == extracted["paragraphs"]
+
+
+@pytest.mark.parametrize(
+    ("text", "truncated"),
+    [
+        ('ab "q"\n' * 26_000, True),  # over the cut: shortened
+        ('"\n' * (TRUNCATE_BYTES // 2), False),  # worst case: every byte doubles in JSON
+    ],
+)
+def test_an_extracted_article_saves_without_413(client, auth, text, truncated) -> None:
+    extracted = client.post(f"{BASE}/extract", json={"kind": "paste", "text": text}).json()
+    assert extracted["truncated"] is truncated
+    assert len(extracted["text"].encode()) <= TRUNCATE_BYTES
+    body = json.dumps(
+        {
+            "title": "t" * 300,
+            "text": extracted["text"],
+            "source_url": "https://e.test/" + "a" * 2000,
+        }
+    ).encode()
+    assert len(body) <= 256 * 1024
+    response = client.post(
+        f"{BASE}/documents", content=body, headers={**auth, "Content-Type": "application/json"}
+    )
+    assert response.status_code == 200
+    assert response.json()["text_sha256"] == extracted["text_sha256"]
 
 
 def test_extract_rejects_empty_text(client) -> None:

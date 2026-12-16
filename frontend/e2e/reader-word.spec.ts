@@ -67,9 +67,8 @@ test("a click opens a popup with the translation, the source and the reader foot
     "rgb(255, 224, 122)",
   );
   await expect(page.getByText("Словарь: Wiktionary, CC BY-SA 4.0")).toBeVisible();
-  // Saving is not wired yet: no dead button and no service text.
-  await expect(page.getByRole("button", { name: "Войти и сохранить" })).toHaveCount(0);
-  await expect(page.getByText("следующем шаге")).toHaveCount(0);
+  // A guest is offered the sign-in route; the saving itself is covered in reader-save.spec.ts.
+  await expect(dialog(page).getByRole("button", { name: "Войти и сохранить" })).toBeVisible();
   // The word points at its dialog, and the dialog is described by the translations.
   const id = await dialog(page).getAttribute("id");
   await expect(word(page, "deployed")).toHaveAttribute("aria-controls", id ?? "");
@@ -311,11 +310,12 @@ test("Tab cycles inside the open dialog instead of leaving for the page", async 
 });
 
 test("Tab stays on a dialog that has nothing to focus", async ({ page }) => {
-  await mockDictionary(page, DEPLOY);
+  // While the lookup is loading the dialog has no control at all.
+  await page.route("**/api/v1/reader/dictionary/*", () => new Promise(() => undefined));
   await readText(page);
   await word(page, "deployed").focus();
   await page.keyboard.press("Enter");
-  await expect(dialog(page).getByText("развёртывать")).toBeVisible();
+  await expect(dialog(page).locator(".skeleton")).toHaveCount(2);
   await page.keyboard.press("Tab");
   await expect(dialog(page)).toBeFocused();
 });

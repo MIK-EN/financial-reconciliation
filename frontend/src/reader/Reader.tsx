@@ -8,9 +8,11 @@ import {
   useState,
   useSyncExternalStore,
   type KeyboardEvent,
+  type ReactElement,
 } from "react";
 
 import type { Extracted, ReaderToken } from "./api";
+import { useWordBank, type BankLink } from "./bank";
 import { loadPosition, savePosition } from "./position";
 import { sentenceAround } from "./sentence";
 import { POPUP_ID, WordPopup, type OpenWord } from "./WordPopup";
@@ -98,6 +100,7 @@ const Paragraph = memo(function Paragraph({
   first,
   active,
   open,
+  saved,
 }: {
   tokens: ReaderToken[];
   index: number;
@@ -106,6 +109,8 @@ const Paragraph = memo(function Paragraph({
   active: number;
   /** Number of the word whose popup is open, or -1. */
   open: number;
+  /** Lemmas in the personal bank: underlined (DR16). */
+  saved: ReadonlySet<string>;
 }) {
   if (isCodeBlock(tokens)) {
     return (
@@ -130,7 +135,10 @@ const Paragraph = memo(function Paragraph({
             aria-haspopup="dialog"
             aria-expanded={id === open}
             aria-controls={id === open ? POPUP_ID : undefined}
-            className={id === open ? "reader-word is-open" : "reader-word"}
+            className={
+              (id === open ? "reader-word is-open" : "reader-word") +
+              (saved.has(token.lemma) ? " is-saved" : "")
+            }
             data-word={id}
             data-lemma={token.lemma}
           >
@@ -157,12 +165,15 @@ function currentParagraph(elements: HTMLElement[]): number {
 export function Reader({
   article,
   onExit,
-  onRequestSave,
+  bank,
+  dialog,
 }: {
   article: Extracted;
   onExit: () => void;
-  /** Guest «Войти и сохранить»; the sign-in flow itself is not part of the reader yet. */
-  onRequestSave?: (lemma: string, translation: string, sentence: string) => void;
+  /** The session and the sign-in dialog: the app owns authentication, the reader the saving. */
+  bank: BankLink;
+  /** The sign-in dialog, rendered beside the reader: the reader is inert while it is open. */
+  dialog: ReactElement | null;
 }) {
   const articleRef = useRef<HTMLElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -172,6 +183,7 @@ export function Reader({
   const [open, setOpen] = useState<OpenWord | null>(null);
   const openElement = useRef<HTMLElement | null>(null);
   const phone = useSyncExternalStore(subscribePhone, isPhone, () => false);
+  const { saved, statuses, save } = useWordBank(article, bank);
 
   useEffect(() => {
     setActive(startWord(article, wordMap));
@@ -294,86 +306,96 @@ export function Reader({
   }, [article]);
 
   return (
-    <div className="reader">
-      <div
-        className="reader-progress"
-        role="progressbar"
-        aria-label="Прогресс чтения"
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={percent}
-      >
-        <div className="reader-progress-fill" style={{ transform: `scaleX(${percent / 100})` }} />
-      </div>
-      <header className="reader-header">
-        <a
-          className="brand title-4"
-          href="/"
-          onClick={(event) => {
-            event.preventDefault();
-            onExit();
-          }}
+    <>
+      <div className="reader" inert={dialog !== null}>
+        <div
+          className="reader-progress"
+          role="progressbar"
+          aria-label="Прогресс чтения"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={percent}
         >
-          <span className="brand-mark" aria-hidden="true">
-            En
-          </span>
-          English for Developers
-        </a>
-        <button type="button" className="btn btn-ghost btn-sm button-sm" onClick={onExit}>
-          На главную
-        </button>
-      </header>
-      <main className="reader-main">
-        {article.truncated ? (
-          <p className="message message-warning body-6" role="status">
-            Текст длинный: показана первая часть.
-          </p>
-        ) : null}
-        <article ref={articleRef} className="reader-text">
-          <h1 ref={titleRef} tabIndex={-1} className="heading-4">
-            {article.title}
-          </h1>
-          {article.source_url === null ? null : (
-            <p className="body-6 muted reader-source">{article.source_url}</p>
-          )}
-          <div
-            lang="en"
-            className="reader-body"
-            onClick={(event) => onWordClick(event.target)}
-            onKeyDown={onWordKeyDown}
-            onFocus={(event) => {
-              const element = (event.target as Element).closest<HTMLElement>("[data-word]");
-              if (element !== null) setActive(Number(element.dataset.word));
+          <div className="reader-progress-fill" style={{ transform: `scaleX(${percent / 100})` }} />
+        </div>
+        <header className="reader-header">
+          <a
+            className="brand title-4"
+            href="/"
+            onClick={(event) => {
+              event.preventDefault();
+              onExit();
             }}
           >
-            {article.paragraphs.map((tokens, index) => {
-              const first = wordMap.starts[index] ?? 0;
-              const count = wordMap.counts[index] ?? 0;
-              const local = (number: number) => (number >= first && number < first + count ? number : -1);
-              return (
-                <Paragraph
-                  key={index}
-                  tokens={tokens}
-                  index={index}
-                  first={first}
-                  active={local(active)}
-                  open={local(open?.index ?? -1)}
-                />
-              );
-            })}
-          </div>
-        </article>
-        <footer className="reader-footer body-6 muted">Словарь: Wiktionary, CC BY-SA 4.0</footer>
-      </main>
-      {open === null ? null : (
-        <WordPopup
-          key={open.index}
-          word={open}
-          sheet={phone}
-          onClose={closePopup}
-          {...(onRequestSave === undefined ? {} : { onRequestSave })}
-        />
-      )}
-    </div>
+            <span className="brand-mark" aria-hidden="true">
+              En
+            </span>
+            English for Developers
+          </a>
+          <button type="button" className="btn btn-ghost btn-sm button-sm" onClick={onExit}>
+            На главную
+          </button>
+        </header>
+        <main className="reader-main">
+          {article.truncated ? (
+            <p className="message message-warning body-6" role="status">
+              Текст длинный: показана первая часть.
+            </p>
+          ) : null}
+          <article ref={articleRef} className="reader-text">
+            <h1 ref={titleRef} tabIndex={-1} className="heading-4">
+              {article.title}
+            </h1>
+            {article.source_url === null ? null : (
+              <p className="body-6 muted reader-source">{article.source_url}</p>
+            )}
+            <div
+              lang="en"
+              className="reader-body"
+              onClick={(event) => onWordClick(event.target)}
+              onKeyDown={onWordKeyDown}
+              onFocus={(event) => {
+                const element = (event.target as Element).closest<HTMLElement>("[data-word]");
+                if (element !== null) setActive(Number(element.dataset.word));
+              }}
+            >
+              {article.paragraphs.map((tokens, index) => {
+                const first = wordMap.starts[index] ?? 0;
+                const count = wordMap.counts[index] ?? 0;
+                const local = (number: number) => (number >= first && number < first + count ? number : -1);
+                return (
+                  <Paragraph
+                    key={index}
+                    tokens={tokens}
+                    index={index}
+                    first={first}
+                    active={local(active)}
+                    open={local(open?.index ?? -1)}
+                    saved={saved}
+                  />
+                );
+              })}
+            </div>
+          </article>
+          <footer className="reader-footer body-6 muted">Словарь: Wiktionary, CC BY-SA 4.0</footer>
+        </main>
+        {open === null ? null : (
+          <WordPopup
+            key={open.index}
+            word={open}
+            sheet={phone}
+            onClose={closePopup}
+            save={{
+              member: bank.csrfToken !== null,
+              status: statuses[open.lemma] ?? "idle",
+              inBank: saved.has(open.lemma),
+              onSave: (translation) =>
+                save({ lemma: open.lemma, translation, sentence: open.sentence }),
+            }}
+          />
+        )}
+      </div>
+    {dialog}
+    </>
   );
 }

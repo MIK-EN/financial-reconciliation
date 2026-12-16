@@ -12,7 +12,7 @@ from english_for_developers.api.auth import current_user_id, mutation_user_id
 from english_for_developers.api.dependencies import get_db, get_now, get_settings
 from english_for_developers.api.errors import ApiError
 from english_for_developers.reader import dictionary, fetch, words
-from english_for_developers.reader.text import Token, tokenize
+from english_for_developers.reader.text import TRUNCATE_BYTES, Token, tokenize
 from english_for_developers.settings import Settings
 from english_for_developers.storage.models import Document, UserWord
 
@@ -132,10 +132,12 @@ def extract_text(body: ExtractRequest) -> dict[str, object]:
         if body.text is None or not body.text.strip():
             raise ApiError(422, "empty_text", "Вставьте текст")
         text = body.text
-    result = tokenize(text)
+    result = tokenize(text, max_bytes=TRUNCATE_BYTES)
     return {
         "title": body.title or page_title[:300] or _derive_title(result.text),
         "source_url": source_url,
+        # Exactly the text that was tokenized: the client saves the article with it.
+        "text": result.text,
         "text_sha256": result.text_sha256,
         "truncated": result.truncated,
         "paragraphs": _paragraphs_json(result.paragraphs),
