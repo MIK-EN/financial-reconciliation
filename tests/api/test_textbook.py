@@ -2,6 +2,7 @@ from collections.abc import Iterator
 from datetime import datetime
 from uuid import uuid4
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session, sessionmaker
@@ -163,3 +164,38 @@ def test_textbook_starts_with_unit_one_and_teacher_releases_one_student() -> Non
             )
         ] == [1, 2]
     engine.dispose()
+
+
+def test_textbook_requires_authentication() -> None:
+    app = create_app()
+    app.dependency_overrides[get_db] = lambda: None
+    app.dependency_overrides[get_settings] = lambda: Settings(
+        database_url="postgresql+psycopg://x", expected_origin="http://testserver"
+    )
+    with TestClient(app, base_url="http://testserver") as client:
+        response = client.get("/api/v1/textbook")
+        assert response.status_code == 401
+        assert response.json()["code"] == "authentication_required"
+
+
+@pytest.mark.parametrize(
+    ("path", "body"),
+    [
+        ("/api/v1/textbook/grades", {"card_id": "c", "expected_seen_count": 0, "known": True}),
+        (
+            "/api/v1/textbook/students/release-next",
+            {"student_id": str(uuid4()), "expected_current_unit": 1},
+        ),
+    ],
+)
+def test_textbook_mutations_check_origin_before_session(path: str, body: dict[str, object]) -> None:
+    app = create_app()
+    app.dependency_overrides[get_db] = lambda: None
+    app.dependency_overrides[get_settings] = lambda: Settings(expected_origin="http://testserver")
+    with TestClient(app, base_url="http://testserver") as client:
+        foreign = client.post(path, json=body, headers={"Origin": "https://evil.example"})
+        assert foreign.status_code == 403
+        assert foreign.json()["code"] == "origin_not_allowed"
+        anonymous = client.post(path, json=body, headers={"Origin": "http://testserver"})
+        assert anonymous.status_code == 401
+        assert anonymous.json()["code"] == "authentication_required"

@@ -13,8 +13,12 @@ from english_for_developers.accounts.sessions import (
     issue_csrf_secret,
     issue_session_token,
     require_csrf_token,
-    require_origin,
     session_cookie_options,
+)
+from english_for_developers.api.auth import (
+    active_auth_session,
+    require_allowed_origin,
+    require_matching_csrf,
 )
 from english_for_developers.api.dependencies import get_db, get_now, get_settings
 from english_for_developers.api.errors import ApiError
@@ -50,20 +54,6 @@ from english_for_developers.storage.models import BrowserSession, OnboardingRun,
 router = APIRouter(prefix="/api/v1")
 
 
-def _require_allowed_origin(origin: str | None, expected_origin: str) -> None:
-    try:
-        require_origin(origin, expected_origin)
-    except ValueError as exc:
-        raise ApiError(403, "origin_not_allowed", "Request origin is not allowed") from exc
-
-
-def _require_matching_csrf(csrf_token: str | None, expected_token: str) -> None:
-    try:
-        require_csrf_token(csrf_token, expected_token)
-    except ValueError as exc:
-        raise ApiError(403, "csrf_not_allowed", "CSRF token is invalid") from exc
-
-
 def _active_session(db: Session, token: str | None, now: datetime) -> BrowserSession | None:
     if not token or not token.isascii():
         return None
@@ -77,22 +67,6 @@ def _active_session(db: Session, token: str | None, now: datetime) -> BrowserSes
     return session
 
 
-def _active_auth_session(db: Session, token: str | None, now: datetime) -> BrowserSession | None:
-    if not token or not token.isascii():
-        return None
-    session = db.scalar(
-        select(BrowserSession).where(BrowserSession.token_hash == hash_session_token(token))
-    )
-    if (
-        session is None
-        or session.kind != "authenticated"
-        or session.revoked_at is not None
-        or session.expires_at <= now
-    ):
-        return None
-    return session
-
-
 def _run_owner_session(
     db: Session,
     request: Request,
@@ -102,7 +76,7 @@ def _run_owner_session(
     csrf_token: str | None = None,
 ) -> tuple[BrowserSession | None, BrowserSession | None]:
     guest = _active_session(db, request.cookies.get(settings.session_cookie_name), now)
-    auth = _active_auth_session(db, request.cookies.get(settings.auth_cookie_name), now)
+    auth = active_auth_session(db, request.cookies.get(settings.auth_cookie_name), now)
     candidate = db.scalar(select(OnboardingRun).where(OnboardingRun.id == run_id))
     if candidate is not None:
         if auth is not None and candidate.user_id == auth.user_id:
@@ -152,11 +126,11 @@ def _require_onboarding_mutation_access(
     csrf_token: str | None,
     now: datetime,
 ) -> BrowserSession:
-    _require_allowed_origin(origin, settings.expected_origin)
+    require_allowed_origin(origin, settings.expected_origin)
     session = _active_session(db, request.cookies.get(settings.session_cookie_name), now)
     if session is None:
         raise ApiError(403, "session_unavailable", "Anonymous session is unavailable")
-    _require_matching_csrf(csrf_token, session.csrf_secret)
+    require_matching_csrf(csrf_token, session.csrf_secret)
     return session
 
 
@@ -172,11 +146,11 @@ def create_browser_session(
     settings: Settings = Depends(get_settings),  # noqa: B008
 ) -> BrowserSessionResponse:
     del body
-    _require_allowed_origin(origin, settings.expected_origin)
+    require_allowed_origin(origin, settings.expected_origin)
 
     existing = _active_session(db, request.cookies.get(settings.session_cookie_name), now)
     if existing is not None:
-        _require_matching_csrf(csrf_token, existing.csrf_secret)
+        require_matching_csrf(csrf_token, existing.csrf_secret)
         session, token, created = existing, "", False
     else:
         session, token, created = _ensure_session(db, settings, None, now)
@@ -305,7 +279,7 @@ def create_answer(
     settings: Settings = Depends(get_settings),  # noqa: B008
 ) -> ActiveRunResponse | CompletedRunResponse:
     session = _require_onboarding_mutation_access(db, settings, request, origin, csrf_token, now)
-    auth = _active_auth_session(db, request.cookies.get(settings.auth_cookie_name), now)
+    auth = active_auth_session(db, request.cookies.get(settings.auth_cookie_name), now)
     try:
         run = submit_answer(
             db,
@@ -342,7 +316,7 @@ def claim_onboarding_run(
     now: datetime = Depends(get_now),  # noqa: B008
     settings: Settings = Depends(get_settings),  # noqa: B008
 ) -> CompletedRunResponse:
-    _require_allowed_origin(origin, settings.expected_origin)
+    require_allowed_origin(origin, settings.expected_origin)
     run = claim_run(
         db,
         request.cookies.get(settings.auth_cookie_name),
@@ -367,12 +341,12 @@ def update_selection(
     now: datetime = Depends(get_now),  # noqa: B008
     settings: Settings = Depends(get_settings),  # noqa: B008
 ) -> CompletedRunResponse:
-    _require_allowed_origin(origin, settings.expected_origin)
+    require_allowed_origin(origin, settings.expected_origin)
     owner, fallback = _run_owner_session(db, request, settings, run_id, now, csrf_token)
     session = owner or fallback
     if session is None:
         raise ApiError(403, "session_unavailable", "Browser session is unavailable")
-    _require_matching_csrf(csrf_token, session.csrf_secret)
+    require_matching_csrf(csrf_token, session.csrf_secret)
     try:
         run = select_level(db, session, run_id, body.selected_level, body.expected_revision, now)
     # OnboardingNotFound subclasses ValueError: map the hidden resource before the conflict.

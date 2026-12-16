@@ -15,7 +15,7 @@ from english_for_developers.accounts.telegram import (
     TelegramUnavailable,
 )
 from english_for_developers.accounts.telegram_login import issue_telegram_nonce, telegram_sign_in
-from english_for_developers.api.browser_routes import _require_allowed_origin
+from english_for_developers.api.auth import require_allowed_origin
 from english_for_developers.api.dependencies import (
     get_db,
     get_now,
@@ -40,7 +40,7 @@ def _require_telegram_login(
     origin: str | None = Header(default=None),
     settings: Settings = Depends(get_settings),  # noqa: B008
 ) -> Settings:
-    _require_allowed_origin(origin, settings.expected_origin)
+    require_allowed_origin(origin, settings.expected_origin)
     if settings.telegram_client_id == "":
         raise ApiError(404, "telegram_disabled", "Telegram login is disabled")
     return settings
@@ -68,7 +68,7 @@ def _verify_telegram_sign_in(
     verifier: TelegramTokenVerifier | None = Depends(get_telegram_verifier),  # noqa: B008
     now: datetime = Depends(get_now),  # noqa: B008
 ) -> tuple[TelegramClaims, UUID | None]:
-    _require_allowed_origin(origin, settings.expected_origin)
+    require_allowed_origin(origin, settings.expected_origin)
     if verifier is None:
         raise ApiError(404, "telegram_disabled", "Telegram login is disabled")
     try:
@@ -121,7 +121,7 @@ def log_out(
     now: datetime = Depends(get_now),  # noqa: B008
     settings: Settings = Depends(get_settings),  # noqa: B008
 ) -> Response:
-    _require_allowed_origin(origin, settings.expected_origin)
+    require_allowed_origin(origin, settings.expected_origin)
     logout(db, request.cookies.get(settings.auth_cookie_name), csrf_token, now)
     options = session_cookie_options(settings)
     response = Response(status_code=204, headers={"Cache-Control": "no-store"})
@@ -146,7 +146,7 @@ def log_in(
     now: datetime = Depends(get_now),  # noqa: B008
     settings: Settings = Depends(get_settings),  # noqa: B008
 ) -> AccountContext:
-    _require_allowed_origin(origin, settings.expected_origin)
+    require_allowed_origin(origin, settings.expected_origin)
     context, token = login(
         db,
         body.username,
@@ -175,7 +175,7 @@ def create_account(
     now: datetime = Depends(get_now),  # noqa: B008
     settings: Settings = Depends(get_settings),  # noqa: B008
 ) -> AccountContext:
-    _require_allowed_origin(origin, settings.expected_origin)
+    require_allowed_origin(origin, settings.expected_origin)
     context, token = register(
         db,
         body.username,
