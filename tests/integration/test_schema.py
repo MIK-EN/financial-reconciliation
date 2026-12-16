@@ -29,6 +29,9 @@ EXPECTED_TABLES = {
     "textbook_progress",
     "dictionary_entries",
     "dictionary_version",
+    "documents",
+    "user_words",
+    "word_occurrences",
     "textbook_releases",
     "users",
 }
