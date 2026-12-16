@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import {
   ApiRequestError,
@@ -28,6 +28,7 @@ import {
 import { clearDraft } from "./draft";
 import type { Extracted } from "./reader/api";
 import { Reader } from "./reader/Reader";
+import { SignInDialog } from "./reader/SignInDialog";
 import {
   type TelegramAuthResult,
   loadTelegramLibrary,
@@ -96,6 +97,8 @@ export function App() {
   const [guestCsrfToken, setGuestCsrfToken] = useState<string | null>(null);
   const [account, setAccount] = useState<AccountContext | null>(null);
   const [accountMode, setAccountMode] = useState<AccountMode | null>(null);
+  /** The sign-in dialog over the reader (DR11); the page behind it does not change. */
+  const [readerSignIn, setReaderSignIn] = useState(false);
   const [accountOfferDismissed, setAccountOfferDismissed] = useState(false);
   const [run, setRun] = useState<RunState | null>(null);
   const [article, setArticle] = useState<Extracted | null>(null);
@@ -103,22 +106,32 @@ export function App() {
   const [telegram, setTelegram] = useState<TelegramState>({ status: "off" });
   const [telegramAttempt, setTelegramAttempt] = useState(0);
   const hasRun = run !== null;
+  const sessionRequest = useRef<Promise<string> | null>(null);
+
+  /** One guest session at a time: the Telegram setup and a quick sign-in must share the request. */
+  function ensureGuestCsrf(): Promise<string> {
+    if (guestCsrfToken !== null) return Promise.resolve(guestCsrfToken);
+    sessionRequest.current ??= createBrowserSession()
+      .then((session) => {
+        setGuestCsrfToken(session.csrf_token);
+        return session.csrf_token;
+      })
+      .finally(() => {
+        sessionRequest.current = null;
+      });
+    return sessionRequest.current;
+  }
 
   // Prepare Telegram while the account form is open: the nonce and the library
   // must be ready before the click, otherwise the browser blocks the popup.
   useEffect(() => {
-    if (accountMode === null) return;
+    if (accountMode === null && !readerSignIn) return;
     let cancelled = false;
 
     async function prepare() {
       setTelegram({ status: "loading" });
       try {
-        let csrfToken = guestCsrfToken;
-        if (csrfToken === null) {
-          const session = await createBrowserSession();
-          csrfToken = session.csrf_token;
-          if (!cancelled) setGuestCsrfToken(csrfToken);
-        }
+        const csrfToken = await ensureGuestCsrf();
         const issued = await getTelegramNonce(csrfToken);
         const api = await loadTelegramLibrary();
         if (!cancelled) {
@@ -143,7 +156,7 @@ export function App() {
       cancelled = true;
     };
     // guestCsrfToken is read once per opening; a new token must not re-issue the nonce.
-  }, [accountMode, telegramAttempt]);
+  }, [accountMode, readerSignIn, telegramAttempt]);
 
   useEffect(() => {
     let cancelled = false;
@@ -229,6 +242,11 @@ export function App() {
   function openLogin() {
     setAccountError(null);
     setAccountMode("login");
+  }
+
+  function openReaderSignIn() {
+    setAccountError(null);
+    setReaderSignIn(true);
   }
 
   async function handleStart() {
@@ -352,15 +370,12 @@ export function App() {
     setBusy(true);
     setAccountError(null);
     try {
-      let token = guestCsrfToken;
-      if (token === null) {
-        const session = await createBrowserSession();
-        token = session.csrf_token;
-        setGuestCsrfToken(token);
-      }
+      const token = await ensureGuestCsrf();
       const loggedIn = await loginAccount(token, { username, password });
       setAccount(loggedIn);
-      openAccount();
+      // The reader saves the waiting word by itself and stays where it is.
+      if (readerSignIn) setReaderSignIn(false);
+      else openAccount();
       if (run === null && loggedIn.current_run_id !== null) {
         const restored = await getRun(loggedIn.current_run_id);
         setRun((current) => keepNewestRun(current, restored));
@@ -401,7 +416,8 @@ export function App() {
         run_id: guestRun?.id ?? null,
       });
       setAccount(signedIn);
-      openAccount();
+      if (readerSignIn) setReaderSignIn(false);
+      else openAccount();
       if (guestRun !== null) {
         // A new Telegram account claims the run and revokes the guest session;
         // an existing account leaves the guest run for an explicit claim.
@@ -560,8 +576,33 @@ export function App() {
         article={article}
         onExit={() => {
           setArticle(null);
+          setReaderSignIn(false);
           setFocusHome(true);
         }}
+        bank={{
+          csrfToken: account?.csrf_token ?? null,
+          signInOpen: readerSignIn,
+          onRequestSignIn: openReaderSignIn,
+          onSessionExpired: () => {
+            setAccount(null);
+            openReaderSignIn();
+          },
+        }}
+        dialog={
+          readerSignIn ? (
+            <SignInDialog busy={busy} onCancel={() => setReaderSignIn(false)}>
+              <AccountForm
+                mode="login"
+                busy={busy}
+                error={accountError}
+                onSubmit={handleLogin}
+                onCancel={() => setReaderSignIn(false)}
+                telegram={telegramOption}
+                intro="Войдите, чтобы сохранить слово. Статья останется открытой."
+              />
+            </SignInDialog>
+          ) : null
+        }
       />
     );
   }

@@ -41,3 +41,5 @@ frontend/test-results/
 
 # Written by scripts/vps-deploy.sh on the server
 .deployed-sha
+
+*.swp

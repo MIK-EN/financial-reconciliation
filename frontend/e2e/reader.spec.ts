@@ -121,6 +121,7 @@ test("a truncated import shows the first-part notice", async ({ page }) => {
       body: JSON.stringify({
         title: "Big page",
         source_url: url,
+        text: "Hello world.",
         text_sha256: "a".repeat(64),
         truncated: true,
         paragraphs: [[{ t: "Hello", lemma: "hello" }, { t: " world.", lemma: null }]],

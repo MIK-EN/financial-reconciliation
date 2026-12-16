@@ -10,6 +10,8 @@ export interface ReaderToken {
 export interface Extracted {
   title: string;
   source_url: string | null;
+  /** The tokenized text itself: the article is saved with it, not glued back from tokens. */
+  text: string;
   text_sha256: string;
   truncated: boolean;
   paragraphs: ReaderToken[][];
@@ -32,6 +34,7 @@ export function parseExtracted(value: unknown): Extracted {
   const data = value as Record<string, unknown>;
   if (
     typeof data.title !== "string" ||
+    typeof data.text !== "string" ||
     typeof data.text_sha256 !== "string" ||
     typeof data.truncated !== "boolean" ||
     !Array.isArray(data.paragraphs)
@@ -41,6 +44,7 @@ export function parseExtracted(value: unknown): Extracted {
   return {
     title: data.title,
     source_url: typeof data.source_url === "string" ? data.source_url : null,
+    text: data.text,
     text_sha256: data.text_sha256,
     truncated: data.truncated,
     paragraphs: data.paragraphs.map((paragraph) => {
@@ -108,6 +112,66 @@ export function importErrorMessage(error: unknown): string {
 
 export function isTooLarge(error: unknown): boolean {
   return error instanceof ApiRequestError && error.status === 413;
+}
+
+async function bankRequest<T>(
+  path: string,
+  method: "GET" | "POST" | "PUT",
+  csrfToken: string | null,
+  body?: unknown,
+  signal?: AbortSignal,
+): Promise<T> {
+  const response = await fetch(`/api/v1/reader/${path}`, {
+    method,
+    credentials: "same-origin",
+    // The browser adds Origin itself; the CSRF token is the signed-in session's.
+    headers: {
+      ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+      ...(csrfToken === null ? {} : { "X-CSRF-Token": csrfToken }),
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    ...(signal === undefined ? {} : { signal }),
+  });
+  if (!response.ok) {
+    throw new ApiRequestError(response.status, parseApiError(await readBody(response, true)));
+  }
+  return (await readBody(response, false)) as T;
+}
+
+/** Upsert by the text hash: saving the same article twice returns the same id. */
+export async function saveDocument(csrfToken: string, article: Extracted): Promise<string> {
+  const saved = await bankRequest<{ id?: unknown }>("documents", "POST", csrfToken, {
+    title: article.title,
+    text: article.text,
+    source_url: article.source_url,
+  });
+  if (typeof saved?.id !== "string") throw new Error("Invalid reader response");
+  return saved.id;
+}
+
+/** The word and its occurrence are written together; saving a known word edits its translation. */
+export async function saveWord(
+  csrfToken: string,
+  lemma: string,
+  word: { translation: string; document_id: string; sentence: string },
+): Promise<void> {
+  await bankRequest<unknown>("words/" + encodeURIComponent(lemma), "PUT", csrfToken, word);
+}
+
+export async function fetchSavedLemmas(signal: AbortSignal): Promise<string[]> {
+  const data = await bankRequest<{ lemmas?: unknown }>("lemmas", "GET", null, undefined, signal);
+  if (!Array.isArray(data?.lemmas) || data.lemmas.some((lemma) => typeof lemma !== "string")) {
+    throw new Error("Invalid reader response");
+  }
+  return data.lemmas as string[];
+}
+
+export function isDocumentLimit(error: unknown): boolean {
+  return error instanceof ApiRequestError && error.status === 409 && error.body?.code === "document_limit";
+}
+
+export function isUnauthorized(error: unknown): boolean {
+  return error instanceof ApiRequestError && error.status === 401;
 }
 
 export function isAbort(error: unknown): boolean {

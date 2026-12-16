@@ -84,3 +84,30 @@
 @media (prefers-reduced-motion: reduce) {
   .word-popup { animation: none; }
 }
+
+.word-popup-choice {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.word-popup-save {
+  min-height: 0;
+  margin: 0;
+}
+
+/* An idle live region must stay in the page: it only cancels the gap above it. */
+.word-popup-save:empty {
+  margin-top: -12px;
+}
+
+.word-popup .word-popup-link {
+  align-self: flex-start;
+}
+
+/* Saving: the button stays focusable (aria-disabled, not disabled) but looks busy. */
+.word-popup .btn[aria-disabled="true"] {
+  cursor: progress;
+  opacity: 0.6;
+}

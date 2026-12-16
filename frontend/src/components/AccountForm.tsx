@@ -17,6 +17,8 @@ interface AccountFormProps {
   onSubmit: (username: string, password: string) => Promise<void>;
   onCancel: () => void;
   telegram: TelegramOption | null;
+  /** Replaces the default lead-in line, for a form shown in another context. */
+  intro?: string;
 }
 
 const USERNAME_PATTERN = /^[a-z0-9_]{3,32}$/;
@@ -88,6 +90,7 @@ export function AccountForm({
   onSubmit,
   onCancel,
   telegram,
+  intro,
 }: AccountFormProps) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -109,9 +112,10 @@ export function AccountForm({
           {isRegister ? "Сохранить результат" : "Войти"}
         </h2>
         <p className="body-6 muted">
-          {isRegister
-            ? "Рекомендация и выбранная сложность сохранятся в новом аккаунте."
-            : "Войдите, чтобы открыть сохранённый результат."}
+          {intro ??
+            (isRegister
+              ? "Рекомендация и выбранная сложность сохранятся в новом аккаунте."
+              : "Войдите, чтобы открыть сохранённый результат.")}
         </p>
       </div>
       {telegram === null ? null : (

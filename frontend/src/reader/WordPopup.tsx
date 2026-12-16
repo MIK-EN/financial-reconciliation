@@ -8,6 +8,7 @@ import {
 } from "react";
 
 import { isAbort } from "./api";
+import type { SaveStatus } from "./bank";
 import { cachedMeanings, fetchMeanings, type Meaning } from "./dictionary";
 import "./popup.css";
 
@@ -17,6 +18,14 @@ export interface OpenWord {
   lemma: string;
   sentence: string;
   element: HTMLElement;
+}
+
+/** What the popup needs to save the word: the reader owns the requests (it knows the article). */
+export interface SaveControl {
+  member: boolean;
+  status: SaveStatus;
+  inBank: boolean;
+  onSave: (translation: string) => void;
 }
 
 type Lookup =
@@ -59,17 +68,19 @@ export function WordPopup({
   word,
   sheet,
   onClose,
-  onRequestSave,
+  save,
 }: {
   word: OpenWord;
   sheet: boolean;
   onClose: (restoreFocus: boolean) => void;
-  onRequestSave?: (lemma: string, translation: string, sentence: string) => void;
+  save: SaveControl;
 }) {
   const popupRef = useRef<HTMLDivElement>(null);
   const [lookup, setLookup] = useState<Lookup>(() => initialLookup(word.lemma));
   const [attempt, setAttempt] = useState(0);
   const [custom, setCustom] = useState("");
+  const [chosen, setChosen] = useState(0);
+  const [edited, setEdited] = useState<string | null>(null);
   const [style, setStyle] = useState<CSSProperties>({});
   const [inset, setInset] = useState(0);
 
@@ -99,14 +110,26 @@ export function WordPopup({
     popupRef.current?.focus({ preventScroll: true });
   }, []);
 
+  // The save button leaves the page when the word is saved: keep the focus in the dialog.
   useEffect(() => {
+    if (document.activeElement === document.body) popupRef.current?.focus({ preventScroll: true });
+  }, [save.status, save.inBank]);
+
+  useEffect(() => {
+    // Clicks on the sign-in dialog and its backdrop are not the popup's. (Its Escape never
+    // arrives here: the dialog takes the key in the capture phase.)
+    const isModal = (node: EventTarget) => node instanceof Element && node.hasAttribute("data-modal-backdrop");
     function onKey(event: KeyboardEvent) {
       if (event.key === "Escape") onClose(true);
     }
     // A click, not a pointerdown: a finger that starts a scroll must not close the sheet.
+    // The path is taken at dispatch: a button that React removes on this very click is still inside.
     function onPointer(event: MouseEvent) {
+      const path = event.composedPath();
       const target = event.target as Element | null;
-      if (target?.closest("[data-word]") || popupRef.current?.contains(target)) return;
+      if (target?.closest("[data-word]") || path.includes(popupRef.current as EventTarget) || path.some(isModal)) {
+        return;
+      }
       onClose(false);
     }
     document.addEventListener("keydown", onKey);
@@ -161,7 +184,7 @@ export function WordPopup({
     const popup = popupRef.current;
     if (popup === null) return;
     const items = Array.from(
-      popup.querySelectorAll<HTMLElement>("button:not(:disabled), input:not(:disabled)"),
+      popup.querySelectorAll<HTMLElement>("button:not(:disabled), input:not(:disabled):not([type='radio']), input[type='radio']:checked"),
     );
     const first = items[0];
     const last = items[items.length - 1];
@@ -178,7 +201,8 @@ export function WordPopup({
   }
 
   const meanings = lookup.status === "ready" ? lookup.meanings : [];
-  const translation = meanings[0]?.translation ?? custom.trim();
+  const picked = meanings[Math.min(chosen, meanings.length - 1)]?.translation;
+  const translation = (edited ?? picked ?? custom).trim();
   const inflected = word.lemma !== word.text.toLowerCase();
 
   return (
@@ -222,13 +246,51 @@ export function WordPopup({
 
       {lookup.status === "ready" && meanings.length > 0 ? (
         <ul id={CONTENT_ID} className="word-popup-meanings body-6">
-          {meanings.map((meaning) => (
+          {meanings.map((meaning, index) => (
             <li key={`${meaning.source}:${meaning.translation}`}>
-              <span lang="ru">{meaning.translation}</span>
+              {meanings.length > 1 ? (
+                <label className="word-popup-choice">
+                  <input
+                    type="radio"
+                    name="word-popup-meaning"
+                    checked={index === chosen}
+                    onChange={() => {
+                      setChosen(index);
+                      setEdited(null);
+                    }}
+                  />
+                  <span lang="ru">{meaning.translation}</span>
+                </label>
+              ) : (
+                <span lang="ru">{meaning.translation}</span>
+              )}
               <span className="word-popup-source caption-4 muted">{SOURCE_LABEL[meaning.source]}</span>
             </li>
           ))}
         </ul>
+      ) : null}
+
+      {lookup.status === "ready" && meanings.length > 0 && !save.inBank && save.status !== "saved" ? (
+        edited === null ? (
+          <button type="button" className="word-popup-link" onClick={() => setEdited(picked ?? "")}>
+            Изменить перевод
+          </button>
+        ) : (
+          <div className="field">
+            <label className="caption-4 muted" htmlFor="word-popup-edit">
+              Ваш перевод
+            </label>
+            <input
+              id="word-popup-edit"
+              autoFocus
+              className="input"
+              lang="ru"
+              maxLength={200}
+              value={edited}
+              onChange={(event) => setEdited(event.target.value)}
+            />
+          </div>
+        )
       ) : null}
 
       {lookup.status === "ready" && meanings.length === 0 ? (
@@ -251,15 +313,37 @@ export function WordPopup({
         </div>
       ) : null}
 
-      {lookup.status === "ready" && onRequestSave !== undefined ? (
+      {lookup.status === "ready" &&
+      !save.inBank &&
+      (save.status === "idle" || save.status === "saving") ? (
         <button
           type="button"
           className="btn btn-primary btn-sm button-sm"
           disabled={translation === ""}
-          onClick={() => onRequestSave(word.lemma, translation, word.sentence)}
+          aria-disabled={save.status === "saving" ? true : undefined}
+          // aria-disabled, not disabled: the keyboard focus must not drop out of the dialog.
+          // A second click is ignored by the bank (one request per lemma at a time).
+          onClick={() => save.onSave(translation)}
         >
-          Войти и сохранить
+          {save.member ? "Сохранить" : "Войти и сохранить"}
         </button>
+      ) : null}
+
+      {lookup.status === "ready" ? (
+        <p className="word-popup-save body-6" aria-live="polite">
+          {save.status === "saving" ? "Сохраняем…" : null}
+          {save.status === "saved" ? "✓ Сохранено" : null}
+          {save.status !== "saved" && save.status !== "saving" && save.inBank ? "✓ В моих словах" : null}
+          {save.status === "limit" ? "Сохранено 100 статей. Удалите старую статью." : null}
+          {save.status === "error" ? (
+            <>
+              Не сохранилось ·{" "}
+              <button type="button" className="word-popup-link" onClick={() => save.onSave(translation)}>
+                Повторить
+              </button>
+            </>
+          ) : null}
+        </p>
       ) : null}
     </div>
   );

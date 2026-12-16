@@ -6,6 +6,7 @@ import pytest
 from english_for_developers.reader.text import (
     MAX_TEXT_BYTES,
     Token,
+    normalize_text,
     split_paragraphs,
     tokenize,
     truncate_text,
@@ -206,3 +207,7 @@ def test_hostile_input_of_max_size_is_tokenized_in_linear_time(text: str) -> Non
     elapsed = time.perf_counter() - started
     assert elapsed < 3.0, f"{elapsed:.1f}s"
     assert len(result.text.encode()) <= MAX_TEXT_BYTES
+
+
+def test_control_characters_are_dropped_but_tabs_and_breaks_stay() -> None:
+    assert normalize_text("a\x00b\x0bc\x1fd\x7fe\tf\r\ng") == "abcde\tf\ng"
