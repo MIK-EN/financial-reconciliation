@@ -1,6 +1,7 @@
 """PostgreSQL schema for immutable content and onboarding progress."""
 
 from datetime import date, datetime
+from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
@@ -12,8 +13,10 @@ from sqlalchemy import (
     ForeignKeyConstraint,
     Index,
     MetaData,
+    Numeric,
     SmallInteger,
     String,
+    Text,
     UniqueConstraint,
     text,
 )
@@ -333,3 +336,68 @@ class DictionaryVersion(Base):
 
     id: Mapped[int] = mapped_column(SmallInteger, primary_key=True)
     content_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+
+
+class Document(Base):
+    __tablename__ = "documents"
+    __table_args__ = (
+        UniqueConstraint("user_id", "text_sha256", name="uq_documents_user_text"),
+        UniqueConstraint("id", "user_id", name="uq_documents_id_user"),
+        Index("ix_documents_user_created", "user_id", "created_at"),
+        CheckConstraint("last_paragraph >= 0", name="last_paragraph_nonnegative"),
+        CheckConstraint("length(text_sha256) = 64", name="text_sha256_length"),
+    )
+
+    id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    title: Mapped[str] = mapped_column(String(300), nullable=False)
+    source_url: Mapped[str | None] = mapped_column(String(2048))
+    text_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+    word_count: Mapped[int] = mapped_column(nullable=False)
+    last_paragraph: Mapped[int] = mapped_column(nullable=False, server_default="0")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class UserWord(Base):
+    __tablename__ = "user_words"
+    __table_args__ = (
+        UniqueConstraint("user_id", "lemma", name="uq_user_words_user_lemma"),
+        Index("ix_user_words_user_due", "user_id", "due_at"),
+        CheckConstraint("lemma = lower(lemma)", name="lemma_lowercase"),
+        CheckConstraint("ease >= 1.3", name="ease_minimum"),
+        CheckConstraint("interval_days >= 0", name="interval_nonnegative"),
+        CheckConstraint("repetitions >= 0 AND review_count >= 0", name="counters_nonnegative"),
+    )
+
+    id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    lemma: Mapped[str] = mapped_column(String(64), nullable=False)
+    translation: Mapped[str] = mapped_column(String(200), nullable=False)
+    ease: Mapped[Decimal] = mapped_column(Numeric(4, 2), nullable=False, server_default="2.5")
+    interval_days: Mapped[int] = mapped_column(nullable=False, server_default="0")
+    repetitions: Mapped[int] = mapped_column(nullable=False, server_default="0")
+    review_count: Mapped[int] = mapped_column(nullable=False, server_default="0")
+    due_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class WordOccurrence(Base):
+    __tablename__ = "word_occurrences"
+    __table_args__ = (
+        UniqueConstraint("word_id", "document_id", name="uq_word_occurrences_word_document"),
+        ForeignKeyConstraint(
+            ["document_id", "user_id"],
+            ["documents.id", "documents.user_id"],
+            name="fk_word_occurrences_document_owned",
+            ondelete="SET NULL (document_id)",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), primary_key=True)
+    word_id: Mapped[UUID] = mapped_column(ForeignKey("user_words.id", ondelete="CASCADE"))
+    user_id: Mapped[UUID] = mapped_column(nullable=False)
+    document_id: Mapped[UUID | None] = mapped_column(PostgreSQLUUID(as_uuid=True))
+    sentence: Mapped[str] = mapped_column(String(500), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
