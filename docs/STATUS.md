@@ -21,7 +21,7 @@
   - Сделано (в `main`, PR #32): T4 — `reader/text.py`, мягкий токенизатор на simplemma.
   - Сделано (в `main`, PR #33): T3 — офлайн-словарь (миграция `0007`, `reader/dictionary.py`, `cli dictionary import`, данные Wiktionary в `content/dictionary/`).
   - Сделано (в `main`, PR #34): T5 — миграция `0008_reader`, `reader/words.py` (статьи, слова и встречи, SM-2).
-  - Сделано в ветке `feat/reader-t6-routes` (PR ещё не открыт): T6 — `api/reader_routes.py` (`/api/v1/reader`), лимит 256 КБ на extract и documents в app и nginx, rate limit extract.
+  - Сделано (в `main`, PR #35): T6 — `api/reader_routes.py` (`/api/v1/reader`), лимит 256 КБ на extract и documents в app и nginx, rate limit extract.
   - Дальше: frontend D-T1…D-T9, импорт по ссылке T9, перевод Chrome T8.
 
 ## Открыто
