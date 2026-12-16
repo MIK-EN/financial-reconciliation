@@ -101,9 +101,11 @@ uv run --locked python -m english_for_developers.cli content validate content/on
 uv run --locked python -m english_for_developers.cli content import content/onboarding-v1.json --activate --threshold-percent 20
 uv run --locked python -m english_for_developers.cli trainer validate content/trainer-v1.json
 uv run --locked python -m english_for_developers.cli trainer import content/trainer-v1.json --activate
+uv run --locked python -m english_for_developers.cli dictionary validate content/dictionary
+uv run --locked python -m english_for_developers.cli dictionary import content/dictionary
 ```
 
-Импорт той же версии и SHA-256 безопасен; изменить опубликованную версию нельзя. Новая версия и порог применяются только к новым прохождениям. Интеграционные тесты используют только `TEST_DATABASE_URL`, требующий имя БД с суффиксом `_test`:
+Импорт той же версии и SHA-256 безопасен; изменить опубликованную версию нельзя (словарь `content/dictionary` — исключение: он заменяется целиком при смене содержимого). Новая версия и порог применяются только к новым прохождениям. Интеграционные тесты используют только `TEST_DATABASE_URL`, требующий имя БД с суффиксом `_test`:
 
 ```bash
 export DATABASE_URL="$TEST_DATABASE_URL"

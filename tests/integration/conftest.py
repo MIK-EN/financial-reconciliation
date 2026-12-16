@@ -27,7 +27,9 @@ def test_engine() -> Iterator[Engine]:
 def clean_test_database(test_engine: Engine) -> Iterator[None]:
     with test_engine.begin() as connection:
         connection.execute(
-            text("TRUNCATE TABLE browser_sessions, content_bundles, trainer_bundles, users CASCADE")
+            text(
+                "TRUNCATE TABLE browser_sessions, content_bundles, trainer_bundles, users, dictionary_entries, dictionary_version CASCADE"
+            )
         )
     yield
 

@@ -114,6 +114,7 @@ jobs:
           uv run --locked alembic upgrade head
           uv run --locked python -m english_for_developers.cli content import content/onboarding-v1.json --activate --threshold-percent 20
           uv run --locked python -m english_for_developers.cli trainer import content/trainer-v1.json --activate
+          uv run --locked python -m english_for_developers.cli dictionary import content/dictionary
 
       - name: Set up Node
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
