@@ -1,8 +1,43 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type KeyboardEvent,
+} from "react";
 
 import type { Extracted, ReaderToken } from "./api";
 import { loadPosition, savePosition } from "./position";
+import { sentenceAround } from "./sentence";
+import { POPUP_ID, WordPopup, type OpenWord } from "./WordPopup";
 import "./reader.css";
+
+const PHONE_QUERY = "(max-width: 767px)";
+
+function subscribePhone(onChange: () => void): () => void {
+  const query = window.matchMedia(PHONE_QUERY);
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+}
+
+function isPhone(): boolean {
+  return window.matchMedia(PHONE_QUERY).matches;
+}
+
+/** Words are numbered across the article; paragraphs know where their numbers start. */
+interface WordMap {
+  words: { paragraph: number; position: number }[];
+  starts: number[];
+  counts: number[];
+}
+
+function isWord(token: ReaderToken): token is ReaderToken & { lemma: string } {
+  return token.kind !== "code" && token.lemma !== null;
+}
 
 const FENCE_OPEN = /^ {0,3}(`{3,}|~{3,})/;
 
@@ -34,7 +69,44 @@ function inlineSource(text: string): string {
   return text.length > 1 && text.startsWith("`") && text.endsWith("`") ? text.slice(1, -1) : text;
 }
 
-function Paragraph({ tokens, index }: { tokens: ReaderToken[]; index: number }) {
+function buildWordMap(paragraphs: ReaderToken[][]): WordMap {
+  const map: WordMap = { words: [], starts: [], counts: [] };
+  paragraphs.forEach((tokens, paragraph) => {
+    map.starts.push(map.words.length);
+    if (!isCodeBlock(tokens)) {
+      tokens.forEach((token, position) => {
+        if (isWord(token)) map.words.push({ paragraph, position });
+      });
+    }
+    map.counts.push(map.words.length - (map.starts[paragraph] ?? 0));
+  });
+  return map;
+}
+
+/** The roving tab stop starts where the reading position is, not at the top of the text. */
+function startWord(article: Extracted, map: WordMap): number {
+  const start = loadPosition(article.text_sha256, article.paragraphs.length);
+  for (let at = start; at < map.counts.length; at += 1) {
+    if ((map.counts[at] ?? 0) > 0) return map.starts[at] ?? 0;
+  }
+  return 0;
+}
+
+const Paragraph = memo(function Paragraph({
+  tokens,
+  index,
+  first,
+  active,
+  open,
+}: {
+  tokens: ReaderToken[];
+  index: number;
+  first: number;
+  /** Number of the roving-tabindex word, or -1 when it is in another paragraph. */
+  active: number;
+  /** Number of the word whose popup is open, or -1. */
+  open: number;
+}) {
   if (isCodeBlock(tokens)) {
     return (
       <pre className="reader-code" data-paragraph={index} tabIndex={0} aria-label="Фрагмент кода">
@@ -42,20 +114,33 @@ function Paragraph({ tokens, index }: { tokens: ReaderToken[]; index: number }) 
       </pre>
     );
   }
+  let number = first;
   return (
     <p className="body-7" data-paragraph={index}>
       {tokens.map((token, position) => {
         if (token.kind === "code") return <code key={position}>{inlineSource(token.t)}</code>;
         if (token.lemma === null) return token.t;
+        const id = number;
+        number += 1;
         return (
-          <span key={position} className="reader-word" data-lemma={token.lemma}>
+          <span
+            key={position}
+            role="button"
+            tabIndex={id === active ? 0 : -1}
+            aria-haspopup="dialog"
+            aria-expanded={id === open}
+            aria-controls={id === open ? POPUP_ID : undefined}
+            className={id === open ? "reader-word is-open" : "reader-word"}
+            data-word={id}
+            data-lemma={token.lemma}
+          >
             {token.t}
           </span>
         );
       })}
     </p>
   );
-}
+});
 
 /** First paragraph whose bottom edge is below the top of the screen. */
 function currentParagraph(elements: HTMLElement[]): number {
@@ -69,10 +154,103 @@ function currentParagraph(elements: HTMLElement[]): number {
   return low;
 }
 
-export function Reader({ article, onExit }: { article: Extracted; onExit: () => void }) {
+export function Reader({
+  article,
+  onExit,
+  onRequestSave,
+}: {
+  article: Extracted;
+  onExit: () => void;
+  /** Guest «Войти и сохранить»; the sign-in flow itself is not part of the reader yet. */
+  onRequestSave?: (lemma: string, translation: string, sentence: string) => void;
+}) {
   const articleRef = useRef<HTMLElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const [percent, setPercent] = useState(0);
+  const wordMap = useMemo(() => buildWordMap(article.paragraphs), [article]);
+  const [active, setActive] = useState(() => startWord(article, wordMap));
+  const [open, setOpen] = useState<OpenWord | null>(null);
+  const openElement = useRef<HTMLElement | null>(null);
+  const phone = useSyncExternalStore(subscribePhone, isPhone, () => false);
+
+  useEffect(() => {
+    setActive(startWord(article, wordMap));
+    setOpen(null);
+  }, [article, wordMap]);
+
+  const closePopup = useCallback((restoreFocus: boolean) => {
+    const element = openElement.current;
+    openElement.current = null;
+    setOpen(null);
+    if (restoreFocus) element?.focus();
+  }, []);
+
+  function wordElement(number: number): HTMLElement | null {
+    return articleRef.current?.querySelector<HTMLElement>(`[data-word="${number}"]`) ?? null;
+  }
+
+  function openWord(element: HTMLElement) {
+    const number = Number(element.dataset.word);
+    const place = wordMap.words[number];
+    const tokens = place === undefined ? undefined : article.paragraphs[place.paragraph];
+    const token = place === undefined ? undefined : tokens?.[place.position];
+    if (place === undefined || tokens === undefined || token === undefined || token.lemma === null) {
+      return;
+    }
+    setActive(number);
+    if (open?.index === number) {
+      closePopup(false);
+      return;
+    }
+    openElement.current = element;
+    setOpen({
+      index: number,
+      text: token.t,
+      lemma: token.lemma,
+      sentence: sentenceAround(tokens, place.position),
+      element,
+    });
+  }
+
+  function onWordClick(target: EventTarget) {
+    const element = (target as Element).closest<HTMLElement>("[data-word]");
+    if (element === null) return;
+    // Selecting text with the mouse must not open a popup.
+    const selection = window.getSelection();
+    if (selection !== null && !selection.isCollapsed && selection.toString().trim() !== "") return;
+    openWord(element);
+  }
+
+  function onWordKeyDown(event: KeyboardEvent<HTMLElement>) {
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    const element = (event.target as Element).closest<HTMLElement>("[data-word]");
+    if (element === null) return;
+    const number = Number(element.dataset.word);
+    const paragraph = wordMap.words[number]?.paragraph ?? 0;
+    let next: number | undefined;
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      openWord(element);
+      return;
+    }
+    if (event.key === "ArrowRight") next = number + 1;
+    else if (event.key === "ArrowLeft") next = number - 1;
+    else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      const step = event.key === "ArrowDown" ? 1 : -1;
+      for (let at = paragraph + step; at >= 0 && at < wordMap.counts.length; at += step) {
+        if ((wordMap.counts[at] ?? 0) > 0) {
+          next = wordMap.starts[at];
+          break;
+        }
+      }
+    } else return;
+    const target = next === undefined ? null : wordElement(next);
+    // Nowhere to go: leave the key to the browser (the page can still scroll to the footer).
+    if (target === null) return;
+    event.preventDefault();
+    if (open !== null) closePopup(false);
+    target.focus();
+  }
 
   useLayoutEffect(() => {
     const start = loadPosition(article.text_sha256, article.paragraphs.length);
@@ -158,13 +336,44 @@ export function Reader({ article, onExit }: { article: Extracted; onExit: () => 
           {article.source_url === null ? null : (
             <p className="body-6 muted reader-source">{article.source_url}</p>
           )}
-          <div lang="en" className="reader-body">
-            {article.paragraphs.map((tokens, index) => (
-              <Paragraph key={index} tokens={tokens} index={index} />
-            ))}
+          <div
+            lang="en"
+            className="reader-body"
+            onClick={(event) => onWordClick(event.target)}
+            onKeyDown={onWordKeyDown}
+            onFocus={(event) => {
+              const element = (event.target as Element).closest<HTMLElement>("[data-word]");
+              if (element !== null) setActive(Number(element.dataset.word));
+            }}
+          >
+            {article.paragraphs.map((tokens, index) => {
+              const first = wordMap.starts[index] ?? 0;
+              const count = wordMap.counts[index] ?? 0;
+              const local = (number: number) => (number >= first && number < first + count ? number : -1);
+              return (
+                <Paragraph
+                  key={index}
+                  tokens={tokens}
+                  index={index}
+                  first={first}
+                  active={local(active)}
+                  open={local(open?.index ?? -1)}
+                />
+              );
+            })}
           </div>
         </article>
+        <footer className="reader-footer body-6 muted">Словарь: Wiktionary, CC BY-SA 4.0</footer>
       </main>
+      {open === null ? null : (
+        <WordPopup
+          key={open.index}
+          word={open}
+          sheet={phone}
+          onClose={closePopup}
+          {...(onRequestSave === undefined ? {} : { onRequestSave })}
+        />
+      )}
     </div>
   );
 }

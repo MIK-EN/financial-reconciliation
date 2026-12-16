@@ -1,5 +1,38 @@
 .reader {
+  position: relative;
   min-height: 100vh;
+}
+
+.reader-word {
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+.reader-word:hover {
+  background: var(--surface-hover);
+}
+
+.reader-word:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.reader-word.is-open,
+.reader-word.is-open:hover {
+  color: var(--marker-ink);
+  background: var(--marker);
+}
+
+/* Reserved for saved words (never a fill): a 3 px marker underline. */
+.reader-word.is-saved {
+  text-decoration: underline;
+  text-decoration-color: var(--marker);
+  text-decoration-thickness: 3px;
+  text-underline-offset: 3px;
+}
+
+.reader-footer {
+  max-width: 68ch;
 }
 
 .reader-progress {
@@ -95,5 +128,6 @@
 
 @media (max-width: 720px) {
   .reader-header { padding: 12px 16px; }
-  .reader-main { padding-top: 32px; }
+  /* Constant room for the bottom sheet, so opening it never changes the page height. */
+  .reader-main { padding-top: 32px; padding-bottom: 50vh; padding-bottom: 50dvh; }
 }
