@@ -13,16 +13,33 @@ from english_for_developers.api.account_routes import router as account_router
 from english_for_developers.api.auth_routes import router as auth_router
 from english_for_developers.api.browser_routes import router as browser_router
 from english_for_developers.api.errors import ApiError
+from english_for_developers.api.reader_routes import router as reader_router
 from english_for_developers.api.request_logging import configure_request_logging, log_request
 from english_for_developers.api.textbook_routes import router as textbook_router
 from english_for_developers.api.trainer_routes import router as trainer_router
+from english_for_developers.reader.text import MAX_TEXT_BYTES
 
 MAX_JSON_BODY_BYTES = 16 * 1024
+# Only these two routes carry an article; nginx raises its limit for the same paths.
+LARGE_BODY_ROUTES = {
+    ("POST", "/api/v1/reader/extract"),
+    ("POST", "/api/v1/reader/documents"),
+}
+
+
+def _body_limit(request: Request) -> int:
+    if (request.method, request.url.path) in LARGE_BODY_ROUTES:
+        return MAX_TEXT_BYTES
+    return MAX_JSON_BODY_BYTES
 
 
 def _requires_no_store(request: Request) -> bool:
     return (
         request.url.path.startswith("/api/v1/account/")
+        or (
+            request.url.path.startswith("/api/v1/reader/")
+            and not request.url.path.startswith("/api/v1/reader/dictionary/")
+        )
         or (
             request.url.path.startswith("/api/v1/onboarding/")
             and (
@@ -59,7 +76,7 @@ def create_app() -> FastAPI:
             "application/json"
         ):
             body = await request.body()
-            if len(body) > MAX_JSON_BODY_BYTES:
+            if len(body) > _body_limit(request):
                 request.state.error_code = "request_too_large"
                 error_response = JSONResponse(
                     status_code=413,
@@ -151,4 +168,5 @@ def create_app() -> FastAPI:
     app.include_router(browser_router)
     app.include_router(trainer_router)
     app.include_router(textbook_router)
+    app.include_router(reader_router)
     return app

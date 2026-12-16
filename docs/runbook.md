@@ -127,7 +127,8 @@ dc up -d
 
 - `POST /api/v1/auth/login` и `/auth/register` (и Telegram) — общая зона `5/min` + burst `5`: первые 6 проходят, затем `429` с `Retry-After: 60` и JSON `{"code":"rate_limited",...}`;
 - `POST /api/v1/browser-session` и `/onboarding` — `10/min` + burst `5`;
-- ответы, claim, выбор сложности и все GET не лимитируются; тело больше 16 KiB — `413` `request_too_large`.
+- `POST /api/v1/reader/extract` — `30/min` + burst `10` (разбор текста до 256 КБ);
+- ответы, claim, выбор сложности и все GET не лимитируются; тело больше 16 KiB — `413` `request_too_large`, кроме `POST /api/v1/reader/extract` и `/reader/documents`: там предел 256 KiB (в nginx и в приложении).
 
 По умолчанию берётся TCP-адрес peer, подделанный `X-Forwarded-For` не доверяется. Чтобы доверять вышестоящему прокси, добавьте `set_real_ip_from <addr>;` в `deploy/trusted-proxies.conf` и пересоберите proxy. За Docker Desktop NAT все клиенты могут иметь один адрес. Cookie `__Host-` имеют `Secure`: реальная браузерная сессия требует HTTPS (для curl на localhost не мешает).
 
