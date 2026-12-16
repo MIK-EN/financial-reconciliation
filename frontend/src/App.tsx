@@ -26,6 +26,8 @@ import {
   type TelegramOption,
 } from "./components/AccountForm";
 import { clearDraft } from "./draft";
+import type { Extracted } from "./reader/api";
+import { Reader } from "./reader/Reader";
 import {
   type TelegramAuthResult,
   loadTelegramLibrary,
@@ -96,6 +98,8 @@ export function App() {
   const [accountMode, setAccountMode] = useState<AccountMode | null>(null);
   const [accountOfferDismissed, setAccountOfferDismissed] = useState(false);
   const [run, setRun] = useState<RunState | null>(null);
+  const [article, setArticle] = useState<Extracted | null>(null);
+  const [focusHome, setFocusHome] = useState(false);
   const [telegram, setTelegram] = useState<TelegramState>({ status: "off" });
   const [telegramAttempt, setTelegramAttempt] = useState(0);
   const hasRun = run !== null;
@@ -550,6 +554,17 @@ export function App() {
       />
     );
   }
+  if (screen === "home" && article !== null) {
+    return (
+      <Reader
+        article={article}
+        onExit={() => {
+          setArticle(null);
+          setFocusHome(true);
+        }}
+      />
+    );
+  }
   if (screen === "home" || run === null) {
     return (
       <Landing
@@ -558,6 +573,9 @@ export function App() {
         signedIn={account !== null}
         onStart={() => void handleStart()}
         onLogin={openLogin}
+        onImported={setArticle}
+        focusTitle={focusHome}
+        onTitleFocused={() => setFocusHome(false)}
         accountNavigation={accountNavigation}
       />
     );

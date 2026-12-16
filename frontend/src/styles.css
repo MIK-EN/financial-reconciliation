@@ -114,6 +114,15 @@ a {
   color: transparent;
 }
 
+#hero-title:focus { outline: none; }
+
+.hero-mark {
+  padding: 0 4px;
+  border-radius: 4px;
+  color: var(--ink);
+  background: var(--marker);
+}
+
 /* Buttons */
 .btn {
   display: inline-flex;
@@ -790,6 +799,10 @@ a {
 
   .container { padding: 0 16px; }
   .section { padding: 64px 0; }
+  #top.section { padding: 24px 0 48px; }
+  #top .hero { gap: 24px; }
+  #top .hero-copy { gap: 12px; }
+  .hero-title { font-size: 28px; line-height: 32px; }
   .flow-header { padding: 12px 16px; }
   .flow-main { padding: 32px 16px 48px; gap: 24px; }
   .card,

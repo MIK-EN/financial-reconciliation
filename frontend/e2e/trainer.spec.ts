@@ -180,7 +180,7 @@ test("keyboard and 375px layout, links and browser back remain usable", async ({
   await page.goBack();
   await expect(page).toHaveURL("/");
   await expect(page.getByRole("heading", { level: 1 })).toContainText(
-    "С каких текстов",
+    "Читайте документацию на английском",
   );
 });
 

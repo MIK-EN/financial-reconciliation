@@ -22,8 +22,9 @@
   - Сделано (в `main`, PR #33): T3 — офлайн-словарь (миграция `0007`, `reader/dictionary.py`, `cli dictionary import`, данные Wiktionary в `content/dictionary/`).
   - Сделано (в `main`, PR #34): T5 — миграция `0008_reader`, `reader/words.py` (статьи, слова и встречи, SM-2).
   - Сделано (в `main`, PR #35): T6 — `api/reader_routes.py` (`/api/v1/reader`), лимит 256 КБ на extract и documents в app и nginx, rate limit extract.
-  - Готово в ветке `feat/reader-t9-fetch` (не слито): T9 — импорт по ссылке (`reader/fetch.py`, SSRF-защита, trafilatura, семафор 2, `extract` с `kind=url`).
-  - Дальше: frontend D-T1…D-T9, перевод Chrome T8.
+  - Сделано (в `main`, PR #37): T9 — импорт по ссылке (`reader/fetch.py`, SSRF-защита, trafilatura, семафор 2, `extract` с `kind=url`).
+  - Сделано (PR #38): D-T1 зона импорта на главной и базовая часть D-T2 — лента читалки (`frontend/src/reader/`, гость, позиция в localStorage, без попапа и перевода).
+  - Дальше: D-T3/D-T4 слово и попап, D-T5 вход, D-T6 карточка SM-2, D-T7 кабинет, D-T9 DESIGN.md, перевод Chrome T8; остаток D-T2 — колонка перевода (T8), DR20 клавиатура (D-T3).
 
 ## Открыто
 
