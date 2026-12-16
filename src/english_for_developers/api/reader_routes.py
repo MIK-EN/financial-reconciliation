@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from english_for_developers.api.auth import current_user_id, mutation_user_id
 from english_for_developers.api.dependencies import get_db, get_now, get_settings
 from english_for_developers.api.errors import ApiError
-from english_for_developers.reader import dictionary, words
+from english_for_developers.reader import dictionary, fetch, words
 from english_for_developers.reader.text import Token, tokenize
 from english_for_developers.settings import Settings
 from english_for_developers.storage.models import Document, UserWord
@@ -117,15 +117,25 @@ def _word_json(
 
 @router.post("/extract")
 def extract_text(body: ExtractRequest) -> dict[str, object]:
-    """Tokenize pasted text. Open to guests; no database access."""
+    """Tokenize pasted text or a page fetched by URL. Open to guests; no database access."""
+    source_url: str | None = None
     if body.kind == "url":
-        raise ApiError(501, "url_import_unavailable", "Импорт по ссылке пока недоступен")
-    if body.text is None or not body.text.strip():
-        raise ApiError(422, "empty_text", "Вставьте текст")
-    result = tokenize(body.text)
+        if body.url is None or not body.url.strip():
+            raise ApiError(422, "empty_url", "Вставьте ссылку")
+        try:
+            page_title, text = fetch.import_from_url(body.url.strip())
+        except fetch.FetchError as exc:
+            raise ApiError(exc.status_code, exc.code, exc.message) from exc
+        source_url = body.url.strip()
+    else:
+        page_title = ""
+        if body.text is None or not body.text.strip():
+            raise ApiError(422, "empty_text", "Вставьте текст")
+        text = body.text
+    result = tokenize(text)
     return {
-        "title": body.title or _derive_title(result.text),
-        "source_url": None,
+        "title": body.title or page_title[:300] or _derive_title(result.text),
+        "source_url": source_url,
         "text_sha256": result.text_sha256,
         "truncated": result.truncated,
         "paragraphs": _paragraphs_json(result.paragraphs),
