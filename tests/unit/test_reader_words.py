@@ -41,3 +41,16 @@ def test_ease_never_drops_below_minimum_and_interval_always_grows() -> None:
     assert schedule(low, Rating.AGAIN, NOW)[0].ease == Decimal("1.30")
     assert schedule(low, Rating.HARD, NOW)[0].ease == Decimal("1.30")
     assert schedule(low, Rating.GOOD, NOW)[0].interval_days == 2
+
+
+def test_interval_and_ease_are_capped_after_many_easy_reviews() -> None:
+    card = NEW
+    for _ in range(40):
+        card, due = schedule(card, Rating.EASY, NOW)
+    assert card.interval_days == 36500
+    assert card.ease == Decimal("3.50")
+    assert due == NOW + timedelta(days=36500)
+
+
+def test_schedule_accepts_plain_int_rating() -> None:
+    assert schedule(Card(Decimal("2.50"), 10, 2), 2, NOW)[0].interval_days == 12  # type: ignore[arg-type]

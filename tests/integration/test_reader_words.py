@@ -1,8 +1,12 @@
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
 from sqlalchemy import func, select
+from sqlalchemy.orm import Session
 
 from english_for_developers.reader import words
 from english_for_developers.reader.words import NotFound, Rating, StaleReview
@@ -116,3 +120,111 @@ def test_update_and_delete_word(db_session) -> None:
     assert word.translation == "запустить"
     words.delete_word(db_session, user.id, word.id)
     assert words.list_words(db_session, user.id) == []
+
+
+def test_word_without_document_keeps_single_occurrence(db_session) -> None:
+    user = _user(db_session)
+    for _ in range(3):
+        _save(db_session, user)
+    assert db_session.scalar(select(func.count()).select_from(WordOccurrence)) == 1
+
+
+def test_again_rating_and_last_paragraph_and_listing(db_session) -> None:
+    user = _user(db_session)
+    document = _document(db_session, user)
+    word = _save(db_session, user, document)
+    words.review_word(db_session, user.id, word.id, Rating.GOOD, 0, NOW)
+    again = words.review_word(db_session, user.id, word.id, Rating.AGAIN, 1, NOW)
+    assert (again.repetitions, again.interval_days, again.due_at) == (
+        0,
+        0,
+        NOW + timedelta(minutes=1),
+    )
+    words.set_last_paragraph(db_session, user.id, document.id, 10**12)
+    assert words.get_document(db_session, user.id, document.id).last_paragraph == 100_000
+    assert [d.id for d in words.list_documents(db_session, user.id)] == [document.id]
+
+
+def test_invalid_input_is_rejected(db_session) -> None:
+    user = _user(db_session)
+    with pytest.raises(ValueError):
+        _save(db_session, user, lemma="a" * 65)
+    with pytest.raises(ValueError):
+        words.save_document(
+            db_session, user.id, title="T", text="  ", source_url=None, word_count=1, now=NOW
+        )
+    with pytest.raises(ValueError):
+        words.save_document(
+            db_session, user.id, title="T", text="x", source_url=None, word_count=-1, now=NOW
+        )
+
+
+def test_foreign_document_cannot_be_deleted(db_session) -> None:
+    owner, stranger = _user(db_session), _user(db_session)
+    document = _document(db_session, owner)
+    with pytest.raises(NotFound):
+        words.delete_document(db_session, stranger.id, document.id)
+
+
+def _committed_user(engine) -> tuple:
+    user_id = uuid4()
+    with Session(engine) as db:
+        db.add(User(id=user_id, username=None, password_hash=None, created_at=NOW))
+        db.commit()
+    return user_id
+
+
+def test_concurrent_double_review_applies_once(test_engine) -> None:
+    user_id = _committed_user(test_engine)
+    with Session(test_engine) as db:
+        word_id = words.save_word(
+            db, user_id, lemma="deploy", translation="а", sentence="", document_id=None, now=NOW
+        ).id
+        db.commit()
+    first = Session(test_engine)
+    words.review_word(first, user_id, word_id, Rating.GOOD, 0, NOW)  # держит блокировку строки
+
+    def second() -> str:
+        with Session(test_engine) as db:
+            try:
+                words.review_word(db, user_id, word_id, Rating.GOOD, 0, NOW)
+                db.commit()
+                return "ok"
+            except StaleReview:
+                db.rollback()
+                return "stale"
+
+    with ThreadPoolExecutor(1) as pool:
+        future = pool.submit(second)
+        time.sleep(0.5)
+        assert not future.done()  # ждёт блокировку, а не читает старое значение
+        first.commit()
+        assert future.result(timeout=5) == "stale"
+    first.close()
+    with Session(test_engine) as db:
+        assert words.list_words(db, user_id)[0].review_count == 1
+
+
+def test_concurrent_double_save_creates_one_word_and_occurrence(test_engine) -> None:
+    user_id = _committed_user(test_engine)
+    barrier = threading.Barrier(2)
+
+    def save() -> None:
+        with Session(test_engine) as db:
+            barrier.wait()
+            words.save_word(
+                db,
+                user_id,
+                lemma="deploy",
+                translation="а",
+                sentence="s",
+                document_id=None,
+                now=NOW,
+            )
+            db.commit()
+
+    with ThreadPoolExecutor(2) as pool:
+        list(pool.map(lambda _: save(), range(2)))
+    with Session(test_engine) as db:
+        assert len(words.list_words(db, user_id)) == 1
+        assert db.scalar(select(func.count()).select_from(WordOccurrence)) == 1

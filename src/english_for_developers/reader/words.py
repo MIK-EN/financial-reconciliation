@@ -16,13 +16,18 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, defer
 
 from english_for_developers.storage.models import Document, User, UserWord, WordOccurrence
 
 MAX_DOCUMENTS = 100
 MAX_TEXT_BYTES = 256 * 1024
 MIN_EASE = Decimal("1.30")
+MAX_EASE = Decimal("3.50")
+MAX_INTERVAL_DAYS = 36500
+MAX_LEMMA_LENGTH = 64
+MAX_URL_LENGTH = 2048
+MAX_PARAGRAPH = 100_000
 START_EASE = Decimal("2.50")
 
 
@@ -61,7 +66,11 @@ def _half_up(value: float) -> int:
 
 
 def schedule(card: Card, rating: Rating, now: datetime) -> tuple[Card, datetime]:
-    """Чистый SM-2: новая карточка и срок следующего показа. Первые интервалы 1/3/6 дней."""
+    """Чистый SM-2: новая карточка и срок следующего показа. Первые интервалы 1/3/6 дней.
+
+    Интервал ограничен 100 годами, ease — диапазоном 1.30–3.50.
+    """
+    rating = Rating(rating)
     if rating is Rating.AGAIN:
         ease = max(MIN_EASE, card.ease - Decimal("0.20"))
         return Card(ease, 0, 0), now + _RETRY_DELAY
@@ -77,7 +86,8 @@ def schedule(card: Card, rating: Rating, now: datetime) -> tuple[Card, datetime]
     else:
         days = max(card.interval_days + 1, _half_up(card.interval_days * float(card.ease) * 1.3))
         ease = card.ease + Decimal("0.15")
-    ease = max(MIN_EASE, ease)
+    ease = min(MAX_EASE, max(MIN_EASE, ease))
+    days = min(days, MAX_INTERVAL_DAYS)
     return Card(ease, days, card.repetitions + 1), now + timedelta(days=days)
 
 
@@ -101,8 +111,10 @@ def save_document(
     now: datetime,
 ) -> Document:
     """Upsert по (user_id, sha256 текста); 101-я статья — `DocumentLimit`."""
-    if len(text.encode()) > MAX_TEXT_BYTES:
-        raise ValueError("text too large")
+    if not text.strip() or len(text.encode()) > MAX_TEXT_BYTES:
+        raise ValueError("text is empty or too large")
+    if word_count < 0 or (source_url is not None and len(source_url) > MAX_URL_LENGTH):
+        raise ValueError("invalid word_count or source_url")
     _lock_user(db, user_id)
     digest = text_sha256(text)
     existing = db.scalar(
@@ -116,7 +128,7 @@ def save_document(
     document = Document(
         id=uuid4(),
         user_id=user_id,
-        title=title[:300],
+        title=title.strip()[:300] or "Без названия",
         source_url=source_url,
         text_sha256=digest,
         text=text,
@@ -141,17 +153,21 @@ def get_document(db: Session, user_id: UUID, document_id: UUID) -> Document:
 def list_documents(db: Session, user_id: UUID) -> list[Document]:
     return list(
         db.scalars(
-            select(Document).where(Document.user_id == user_id).order_by(Document.created_at.desc())
+            select(Document)
+            .options(defer(Document.text))
+            .where(Document.user_id == user_id)
+            .order_by(Document.created_at.desc())
         )
     )
 
 
 def set_last_paragraph(db: Session, user_id: UUID, document_id: UUID, paragraph: int) -> None:
-    get_document(db, user_id, document_id).last_paragraph = max(0, paragraph)
+    get_document(db, user_id, document_id).last_paragraph = min(max(0, paragraph), MAX_PARAGRAPH)
 
 
 def delete_document(db: Session, user_id: UUID, document_id: UUID) -> None:
     """Слова остаются: у их встреч `document_id` станет NULL."""
+    _lock_user(db, user_id)
     db.delete(get_document(db, user_id, document_id))
     db.flush()
 
@@ -169,8 +185,8 @@ def save_word(
     """Слово и встреча — в одной транзакции; повторное сохранение лишь правит перевод."""
     lemma = lemma.strip().lower()
     translation = translation.strip()
-    if not lemma or not translation:
-        raise ValueError("lemma and translation are required")
+    if not lemma or not translation or len(lemma) > MAX_LEMMA_LENGTH:
+        raise ValueError("lemma and translation are required, lemma up to 64 characters")
     _lock_user(db, user_id)
     if document_id is not None:
         get_document(db, user_id, document_id)
@@ -199,20 +215,30 @@ def save_word(
         .where(UserWord.user_id == user_id, UserWord.lemma == lemma)
         .execution_options(populate_existing=True)
     ).one()
-    if sentence.strip():
-        db.execute(
-            pg_insert(WordOccurrence)
-            .values(
+    sentence = sentence.strip()
+    if sentence and not _has_occurrence(db, word.id, document_id):
+        db.add(
+            WordOccurrence(
                 id=uuid4(),
                 word_id=word.id,
                 user_id=user_id,
                 document_id=document_id,
-                sentence=sentence.strip()[:500],
+                sentence=sentence[:500],
                 created_at=now,
             )
-            .on_conflict_do_nothing(constraint="uq_word_occurrences_word_document")
         )
+        db.flush()
     return word
+
+
+def _has_occurrence(db: Session, word_id: UUID, document_id: UUID | None) -> bool:
+    """Уникальность (word_id, document_id) не ловит NULL; под `_lock_user` проверка безопасна."""
+    column = WordOccurrence.document_id
+    condition = column.is_(None) if document_id is None else column == document_id
+    return (
+        db.scalar(select(WordOccurrence.id).where(WordOccurrence.word_id == word_id, condition))
+        is not None
+    )
 
 
 def list_words(

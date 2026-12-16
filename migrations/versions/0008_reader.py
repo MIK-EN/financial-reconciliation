@@ -29,6 +29,7 @@ def upgrade() -> None:
         sa.Column("last_paragraph", sa.Integer(), server_default="0", nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.CheckConstraint("last_paragraph >= 0", name="last_paragraph_nonnegative"),
+        sa.CheckConstraint("word_count >= 0", name="word_count_nonnegative"),
         sa.CheckConstraint("length(text_sha256) = 64", name="text_sha256_length"),
         sa.ForeignKeyConstraint(["user_id"], ["users.id"], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("id"),
@@ -67,6 +68,7 @@ def upgrade() -> None:
         sa.Column("sentence", sa.String(500), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.ForeignKeyConstraint(["word_id"], ["user_words.id"], ondelete="CASCADE"),
+        sa.ForeignKeyConstraint(["user_id"], ["users.id"], ondelete="CASCADE"),
         sa.ForeignKeyConstraint(
             ["document_id", "user_id"],
             ["documents.id", "documents.user_id"],
@@ -76,6 +78,7 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint("word_id", "document_id", name="uq_word_occurrences_word_document"),
     )
+    op.create_index("ix_word_occurrences_document_id", "word_occurrences", ["document_id"])
 
 
 def downgrade() -> None:

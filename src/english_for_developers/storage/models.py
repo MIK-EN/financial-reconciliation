@@ -345,6 +345,7 @@ class Document(Base):
         UniqueConstraint("id", "user_id", name="uq_documents_id_user"),
         Index("ix_documents_user_created", "user_id", "created_at"),
         CheckConstraint("last_paragraph >= 0", name="last_paragraph_nonnegative"),
+        CheckConstraint("word_count >= 0", name="word_count_nonnegative"),
         CheckConstraint("length(text_sha256) = 64", name="text_sha256_length"),
     )
 
@@ -387,6 +388,7 @@ class WordOccurrence(Base):
     __tablename__ = "word_occurrences"
     __table_args__ = (
         UniqueConstraint("word_id", "document_id", name="uq_word_occurrences_word_document"),
+        Index("ix_word_occurrences_document_id", "document_id"),
         ForeignKeyConstraint(
             ["document_id", "user_id"],
             ["documents.id", "documents.user_id"],
@@ -397,7 +399,7 @@ class WordOccurrence(Base):
 
     id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), primary_key=True)
     word_id: Mapped[UUID] = mapped_column(ForeignKey("user_words.id", ondelete="CASCADE"))
-    user_id: Mapped[UUID] = mapped_column(nullable=False)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     document_id: Mapped[UUID | None] = mapped_column(PostgreSQLUUID(as_uuid=True))
     sentence: Mapped[str] = mapped_column(String(500), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
