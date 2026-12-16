@@ -163,3 +163,15 @@ def test_textbook_starts_with_unit_one_and_teacher_releases_one_student() -> Non
             )
         ] == [1, 2]
     engine.dispose()
+
+
+def test_textbook_requires_authentication() -> None:
+    app = create_app()
+    app.dependency_overrides[get_db] = lambda: None
+    app.dependency_overrides[get_settings] = lambda: Settings(
+        database_url="postgresql+psycopg://x", expected_origin="http://testserver"
+    )
+    with TestClient(app, base_url="http://testserver") as client:
+        response = client.get("/api/v1/textbook")
+        assert response.status_code == 401
+        assert response.json()["code"] == "authentication_required"

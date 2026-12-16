@@ -11,10 +11,7 @@ from sqlalchemy.orm import Session
 
 from english_for_developers.accounts.activity import current_streak
 from english_for_developers.accounts.sessions import hash_session_token
-from english_for_developers.api.browser_routes import (
-    _require_allowed_origin,
-    _require_matching_csrf,
-)
+from english_for_developers.api.auth import require_allowed_origin, require_matching_csrf
 from english_for_developers.api.dependencies import get_db, get_now, get_settings
 from english_for_developers.api.errors import ApiError
 from english_for_developers.settings import Settings
@@ -157,10 +154,10 @@ def save_trainer_answer(
     now: datetime = Depends(get_now),  # noqa: B008
     settings: Settings = Depends(get_settings),  # noqa: B008
 ) -> None:
-    _require_allowed_origin(origin, settings.expected_origin)
+    require_allowed_origin(origin, settings.expected_origin)
     with db.begin():
         auth = require_account(request, db, settings, now, lock=True)
-        _require_matching_csrf(csrf_token, auth.csrf_secret)
+        require_matching_csrf(csrf_token, auth.csrf_secret)
         bundle = db.get(TrainerBundle, body.content_version)
         if bundle is None:
             raise ApiError(422, "invalid_answer", "Unknown content version")
