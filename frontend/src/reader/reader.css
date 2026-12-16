@@ -1,0 +1,99 @@
+.reader {
+  min-height: 100vh;
+}
+
+.reader-progress {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 20;
+  height: 3px;
+  background: var(--line);
+}
+
+.reader-progress-fill {
+  height: 100%;
+  background: var(--accent);
+  transform-origin: left;
+  transition: transform 150ms var(--ease);
+}
+
+.reader-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 48px;
+  border-bottom: 1px solid var(--line);
+}
+
+.reader-main {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 48px 16px 96px;
+}
+
+.reader-text,
+.reader-body {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  min-width: 0;
+}
+
+.reader-text h1,
+.reader-body > p {
+  max-width: 68ch;
+  overflow-wrap: anywhere;
+}
+
+.reader-text h1:focus {
+  outline: none;
+}
+
+.reader-body > [data-paragraph] {
+  scroll-margin-top: 8px;
+}
+
+.reader-body p code {
+  overflow-wrap: anywhere;
+}
+
+.reader-source {
+  overflow-wrap: anywhere;
+}
+
+.reader-text code,
+.reader-code {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 0.9em;
+}
+
+.reader-text p code {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--surface);
+}
+
+.reader-code {
+  margin: 0;
+  padding: 16px;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  line-height: 24px;
+  white-space: pre;
+}
+
+.reader-code code {
+  font-size: 14px;
+}
+
+@media (max-width: 720px) {
+  .reader-header { padding: 12px 16px; }
+  .reader-main { padding-top: 32px; }
+}

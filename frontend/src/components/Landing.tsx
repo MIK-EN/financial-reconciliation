@@ -11,6 +11,8 @@ import {
   Sliders,
   WarningCircle,
 } from "./Icons";
+import type { Extracted } from "../reader/api";
+import { ImportZone } from "../reader/ImportZone";
 
 type CtaOrigin = "nav" | "hero" | "final";
 
@@ -21,6 +23,10 @@ interface LandingProps {
   accountNavigation?: ReactNode;
   onStart: () => void;
   onLogin: () => void;
+  onImported: (article: Extracted) => void;
+  /** Set when the reader was just closed: focus returns to the page heading. */
+  focusTitle: boolean;
+  onTitleFocused: () => void;
 }
 
 const DEMO_TEXT =
@@ -232,11 +238,27 @@ function Demo() {
   );
 }
 
-export function Landing({ busy, error, signedIn, onStart, onLogin, accountNavigation }: LandingProps) {
+export function Landing({
+  busy,
+  error,
+  signedIn,
+  onStart,
+  onLogin,
+  onImported,
+  focusTitle,
+  onTitleFocused,
+  accountNavigation,
+}: LandingProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const taglineRef = useRef<HTMLParagraphElement>(null);
   const [origin, setOrigin] = useState<CtaOrigin>("hero");
   useScrollReveal(rootRef, taglineRef);
+
+  useEffect(() => {
+    if (!focusTitle) return;
+    document.getElementById("hero-title")?.focus();
+    onTitleFocused();
+  }, [focusTitle, onTitleFocused]);
 
   function start(from: CtaOrigin) {
     setOrigin(from);
@@ -312,12 +334,28 @@ export function Landing({ busy, error, signedIn, onStart, onLogin, accountNaviga
         <section id="top" className="section" aria-labelledby="hero-title">
           <div className="container hero">
             <div className="hero-copy">
+              <h1 id="hero-title" tabIndex={-1} className="heading-1 hero-title">
+                Читайте документацию на английском — и понимайте{" "}
+                <mark className="hero-mark">каждое</mark> слово
+              </h1>
+              <p className="body-7 muted">
+                Вставьте ссылку или текст, нажмите на незнакомое слово и узнайте его значение в
+                контексте.
+              </p>
+            </div>
+            <ImportZone onImported={onImported} />
+          </div>
+        </section>
+
+        <section className="section section-muted" aria-labelledby="pitch-title">
+          <div className="container hero">
+            <div className="hero-copy">
               <p className="caption-3 muted">Английский для разработчиков A2–B1</p>
-              <h1 id="hero-title" className="heading-1 hero-title">
+              <h2 id="pitch-title" className="heading-3">
                 С каких текстов
                 <br /> начинать читать
                 <br /> документацию?
-              </h1>
+              </h2>
               <p className="body-7 muted">
                 Прочитайте от двух до четырёх коротких фрагментов в стиле настоящей документации
                 и отметьте незнакомые слова. Мы предложим стартовую сложность, а выбрать другую

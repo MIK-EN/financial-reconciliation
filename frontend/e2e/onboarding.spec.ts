@@ -304,7 +304,15 @@ test("mobile guest can start and select a word with the keyboard", async ({ page
   await expect(page.getByRole("link", { name: "Перейти к содержанию" })).toBeFocused();
   await page.keyboard.press("Enter");
   await page.keyboard.press("Tab");
-  await expect(page.getByRole("button", { name: "Подобрать сложность" }).first()).toBeFocused();
+  // The import zone is the first stop on the home page; the placement CTA follows it.
+  await expect(page.getByRole("radio", { name: "Ссылка" })).toBeFocused();
+  // The placement CTA must stay reachable by Tab: walk until it is focused.
+  const start = page.getByRole("button", { name: "Подобрать сложность" }).first();
+  for (let step = 0; step < 30; step += 1) {
+    if (await start.evaluate((el) => el === document.activeElement)) break;
+    await page.keyboard.press("Tab");
+  }
+  await expect(start).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.getByText("Текст 1", { exact: true })).toBeVisible();
   const firstWord = page.getByRole("button", { name: "You", exact: true });
