@@ -23,6 +23,29 @@
   --warn-ink: #4f3b00;
   --warn-bg: #fff6d6;
   --warn-line: #f0dc94;
+  --warn-accent: #b4541a;
+  --on-dark: #ffffff;
+  --on-dark-muted: #d4d4cf;
+  --on-dark-subtle: #bdbdb8;
+  --black: #000000;
+  --ink-soft: #666666;
+  --marker-hover: #ffd54f;
+  --word-hover: #f0eee6;
+  --line-input: #b5b5ae;
+  --line-soft: #d8d8d8;
+  --line-select: #bbbbbb;
+  --danger-input: #c2462a;
+  --veil-line: rgb(17 17 17 / 8%);
+  --veil-bg: rgb(255 255 255 / 72%);
+  --shadow-soft: rgb(17 17 17 / 5%);
+  --brand-telegram: #229ed9;
+  --heat-border: #0000000f;
+  --heat-focus: #163f2d;
+  --heat-0: #edf0eb;
+  --heat-1: #c7dfb8;
+  --heat-2: #8dbb83;
+  --heat-3: #54885c;
+  --heat-4: #285b3c;
 
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
 
@@ -108,7 +131,7 @@ a {
 .muted { color: var(--muted); }
 
 .hero-title {
-  background: linear-gradient(90deg, #000000, #666666);
+  background: linear-gradient(90deg, var(--black), var(--ink-soft));
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -155,19 +178,19 @@ a {
   padding: 8px 12px;
 }
 
-.btn-primary { color: #ffffff; background: var(--ink); }
+.btn-primary { color: var(--on-dark); background: var(--ink); }
 .btn-primary:hover:not(:disabled) { background: var(--ink-hover); }
 .btn-secondary { color: var(--ink); background: var(--bg); border-color: var(--line-strong); }
 .btn-secondary:hover:not(:disabled) { background: var(--surface); }
 .btn-ghost { color: var(--muted); background: transparent; }
 .btn-ghost:hover:not(:disabled) { color: var(--ink); background: var(--surface-hover); }
 .btn-marker { color: var(--ink); background: var(--marker); }
-.btn-marker:hover:not(:disabled) { background: #ffd54f; }
+.btn-marker:hover:not(:disabled) { background: var(--marker-hover); }
 
 .icon { flex-shrink: 0; }
 
 .btn-block { width: 100%; }
-.btn-telegram .icon { color: #229ed9; }
+.btn-telegram .icon { color: var(--brand-telegram); }
 
 .divider {
   display: flex;
@@ -304,7 +327,7 @@ a {
   transition: background-color 300ms var(--ease);
 }
 
-.word:hover:not(:disabled) { background: #f0eee6; }
+.word:hover:not(:disabled) { background: var(--word-hover); }
 .word[aria-pressed="true"] { color: var(--marker-ink); background: var(--marker); }
 .word:disabled { cursor: progress; }
 
@@ -361,7 +384,7 @@ a {
   margin-top: 2px;
   align-items: center;
   justify-content: center;
-  border: 2px solid #b5b5ae;
+  border: 2px solid var(--line-input);
   border-radius: 9999px;
 }
 
@@ -414,8 +437,8 @@ a {
   transition: border-color 300ms var(--ease);
 }
 
-.input:hover:not(:disabled) { border-color: #b5b5ae; }
-.input[aria-invalid="true"] { border-color: #c2462a; }
+.input:hover:not(:disabled) { border-color: var(--line-input); }
+.input[aria-invalid="true"] { border-color: var(--danger-input); }
 .field-error { color: var(--danger); font-weight: 500; }
 
 /* Loading skeleton */
@@ -457,9 +480,9 @@ a {
   align-items: center;
   gap: 8px;
   padding: 8px;
-  border: 1px solid rgb(17 17 17 / 8%);
+  border: 1px solid var(--veil-line);
   border-radius: 16px;
-  background: rgb(255 255 255 / 72%);
+  background: var(--veil-bg);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
 }
@@ -648,13 +671,13 @@ a {
 }
 
 .tile-dark {
-  color: #ffffff;
+  color: var(--on-dark);
   background: var(--ink);
   border-color: var(--ink);
 }
 
-.tile-dark .caption-3 { color: #bdbdb8; }
-.tile-dark .body-3 { color: #d4d4cf; }
+.tile-dark .caption-3 { color: var(--on-dark-subtle); }
+.tile-dark .body-3 { color: var(--on-dark-muted); }
 
 .step-number {
   display: inline-flex;
@@ -663,7 +686,7 @@ a {
   align-items: center;
   justify-content: center;
   border-radius: 9999px;
-  color: #ffffff;
+  color: var(--on-dark);
   background: var(--ink);
 }
 
@@ -754,13 +777,13 @@ a {
   gap: 24px;
   padding: 64px 48px;
   border-radius: 24px;
-  color: #ffffff;
+  color: var(--on-dark);
   background: var(--ink);
   text-align: center;
 }
 
 .final-cta h2 { max-width: 680px; }
-.final-cta p { max-width: 560px; color: #d4d4cf; }
+.final-cta p { max-width: 560px; color: var(--on-dark-muted); }
 .final-cta .message { text-align: left; }
 
 .footer {

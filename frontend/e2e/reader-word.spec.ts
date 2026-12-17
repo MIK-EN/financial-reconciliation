@@ -494,6 +494,28 @@ test("the roving stop starts at the restored paragraph and Tab keeps the positio
   expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(1000);
 });
 
+test("at 740 px the sheet already applies and the end of the article is not covered by it", async ({ page }) => {
+  await page.setViewportSize({ width: 740, height: 800 });
+  await mockDictionary(page, { worker: [{ translation: "рабочий", source: "glossary" }] });
+  const filler = Array.from({ length: 14 }, (_, i) => `Paragraph ${i} keeps the server running every day.`);
+  await readText(page, `${filler.join("\n\n")}\n\nRestart the worker.`);
+  const target = word(page, "worker");
+  await target.scrollIntoViewIfNeeded();
+  await target.click();
+  await expect(dialog(page).getByText("рабочий")).toBeVisible();
+
+  const sheet = await dialog(page).boundingBox();
+  expect(sheet?.width).toBe(740);
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  const last = page.locator("[data-paragraph]").last();
+  await expect
+    .poll(async () => {
+      const box = await last.boundingBox();
+      return (box?.y ?? 9999) + (box?.height ?? 0);
+    })
+    .toBeLessThanOrEqual(sheet?.y ?? 0);
+});
+
 test.describe("sentenceAround", () => {
   function tokens(text: string) {
     return text.split(/(\s+)/).map((t) => ({ t, lemma: /\s/.test(t) ? null : t.toLowerCase() }));

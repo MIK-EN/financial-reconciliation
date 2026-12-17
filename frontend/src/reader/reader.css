@@ -126,8 +126,13 @@
   font-size: 14px;
 }
 
+/* The bottom sheet (PHONE_QUERY in Reader.tsx) starts at 767 px: room for it is constant,
+   so opening it never changes the page height. */
+@media (max-width: 767px) {
+  .reader-main { padding-bottom: 50vh; padding-bottom: 50dvh; }
+}
+
 @media (max-width: 720px) {
   .reader-header { padding: 12px 16px; }
-  /* Constant room for the bottom sheet, so opening it never changes the page height. */
-  .reader-main { padding-top: 32px; padding-bottom: 50vh; padding-bottom: 50dvh; }
+  .reader-main { padding-top: 32px; }
 }

@@ -224,7 +224,7 @@ function Demo() {
               className="meter-fill"
               style={{
                 transform: `scaleX(${Math.min(share, 1)})`,
-                background: difficult ? "#b4541a" : "#111111",
+                background: difficult ? "var(--warn-accent)" : "var(--ink)",
               }}
             />
             <div className="meter-limit" />
