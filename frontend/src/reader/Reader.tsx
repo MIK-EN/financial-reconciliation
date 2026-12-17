@@ -1,4 +1,5 @@
 import {
+  Fragment,
   memo,
   useCallback,
   useEffect,
@@ -16,6 +17,8 @@ import { ArticleEnd } from "./ArticleEnd";
 import { useWordBank, type BankLink } from "./bank";
 import { savePosition, startParagraph, useServerPosition } from "./position";
 import { sentenceAround } from "./sentence";
+import { TRANSLATE_QUERY, useTranslator } from "./translate";
+import { TranslateBar, TranslationCell, useTranslationQueue, useVisibleTranslation } from "./Translation";
 import { POPUP_ID, WordPopup, type OpenWord } from "./WordPopup";
 import "./reader.css";
 
@@ -29,6 +32,24 @@ function subscribePhone(onChange: () => void): () => void {
 
 function isPhone(): boolean {
   return window.matchMedia(PHONE_QUERY).matches;
+}
+
+// The translation column needs 1024 px (DR21); the same threshold is in reader.css.
+function subscribeWide(onChange: () => void): () => void {
+  const query = window.matchMedia(TRANSLATE_QUERY);
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+}
+
+function isWide(): boolean {
+  return window.matchMedia(TRANSLATE_QUERY).matches;
+}
+
+/** What the translator is given: the text of a paragraph, code and all, but never a code block. */
+function paragraphText(tokens: ReaderToken[]): string | null {
+  if (isCodeBlock(tokens)) return null;
+  const text = tokens.map((token) => (token.kind === "code" ? inlineSource(token.t) : token.t)).join("");
+  return text.trim() === "" ? null : text;
 }
 
 /** Words are numbered across the article; paragraphs know where their numbers start. */
@@ -187,6 +208,13 @@ export function Reader({
   const [open, setOpen] = useState<OpenWord | null>(null);
   const openElement = useRef<HTMLElement | null>(null);
   const phone = useSyncExternalStore(subscribePhone, isPhone, () => false);
+  const wide = useSyncExternalStore(subscribeWide, isWide, () => false);
+  const translate = useTranslator(wide);
+  const texts = useMemo(() => article.paragraphs.map(paragraphText), [article]);
+  const translated = translate.phase === "active";
+  const queue = useTranslationQueue(translate.translator, texts, translated);
+  const retry = useCallback((at: number) => queue?.retry(at), [queue]);
+  useVisibleTranslation(articleRef, translated ? queue : null);
   const { saved, statuses, save, documentId } = useWordBank(article, bank);
   // A text read again that is already in the bank: its saved copy is found by the hash (DR5).
   const [found, setFound] = useState<DocumentItem | null>(null);
@@ -303,6 +331,26 @@ export function Reader({
     titleRef.current?.focus({ preventScroll: true });
   }, [article]);
 
+  // The paragraph at the top of the screen and where it was: translations that land above it
+  // (rows grow) must not push the text the person is reading (the grid turns native anchoring off).
+  const place = useRef<{ element: HTMLElement; top: number; scrollY: number } | null>(null);
+  const rememberPlace = useCallback((elements: HTMLElement[]) => {
+    const element = elements[currentParagraph(elements)];
+    place.current =
+      element === undefined || window.scrollY < 1
+        ? null
+        : { element, top: element.getBoundingClientRect().top, scrollY: window.scrollY };
+  }, []);
+  useLayoutEffect(() => {
+    const was = place.current;
+    if (was === null || !was.element.isConnected) return;
+    const expected = was.top - (window.scrollY - was.scrollY);
+    const delta = was.element.getBoundingClientRect().top - expected;
+    if (Math.abs(delta) < 1) return;
+    window.scrollBy(0, delta);
+    place.current = { ...was, top: was.element.getBoundingClientRect().top, scrollY: window.scrollY };
+  });
+
   useEffect(() => {
     let frame = 0;
     let scrolled = false;
@@ -312,6 +360,7 @@ export function Reader({
       if (root === null) return;
       const elements = Array.from(root.querySelectorAll<HTMLElement>("[data-paragraph]"));
       if (elements.length === 0) return;
+      rememberPlace(elements);
       const range = document.documentElement.scrollHeight - window.innerHeight;
       // A text that fits on the screen is already fully read.
       setPercent(range <= 0 ? 100 : Math.min(100, Math.round((window.scrollY / range) * 100)));
@@ -335,7 +384,7 @@ export function Reader({
       window.removeEventListener("scroll", onScroll);
       if (frame !== 0) window.cancelAnimationFrame(frame);
     };
-  }, [article, pushPosition]);
+  }, [article, pushPosition, rememberPlace]);
 
   return (
     <>
@@ -368,7 +417,7 @@ export function Reader({
             На главную
           </button>
         </header>
-        <main className="reader-main">
+        <main className={translated ? "reader-main is-translated" : "reader-main"}>
           {article.truncated ? (
             <p className="message message-warning body-6" role="status">
               Текст длинный: показана первая часть.
@@ -381,9 +430,10 @@ export function Reader({
             {article.source_url === null ? null : (
               <p className="body-6 muted reader-source">{article.source_url}</p>
             )}
+            <TranslateBar control={translate} />
             <div
               lang="en"
-              className="reader-body"
+              className={translated ? "reader-body is-translated" : "reader-body"}
               onClick={(event) => onWordClick(event.target)}
               onKeyDown={onWordKeyDown}
               onFocus={(event) => {
@@ -396,15 +446,24 @@ export function Reader({
                 const count = wordMap.counts[index] ?? 0;
                 const local = (number: number) => (number >= first && number < first + count ? number : -1);
                 return (
-                  <Paragraph
-                    key={index}
-                    tokens={tokens}
-                    index={index}
-                    first={first}
-                    active={local(active)}
-                    open={local(open?.index ?? -1)}
-                    saved={saved}
-                  />
+                  <Fragment key={index}>
+                    <Paragraph
+                      tokens={tokens}
+                      index={index}
+                      first={first}
+                      active={local(active)}
+                      open={local(open?.index ?? -1)}
+                      saved={saved}
+                    />
+                    {translated ? (
+                      <TranslationCell
+                        index={index}
+                        code={texts[index] === null}
+                        result={queue?.get(index)}
+                        onRetry={retry}
+                      />
+                    ) : null}
+                  </Fragment>
                 );
               })}
             </div>

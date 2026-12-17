@@ -136,3 +136,74 @@
   .reader-header { padding: 12px 16px; }
   .reader-main { padding-top: 32px; }
 }
+
+/* Translation (T8): offer line, then two columns from 1024 px (TRANSLATE_QUERY in translate.ts). */
+.reader-translate {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  min-height: 36px;
+}
+
+.reader-translate p {
+  margin: 0;
+}
+
+/* The live region stays in the DOM when empty: it takes no room then. */
+.reader-translate-status:empty {
+  margin-left: -16px;
+}
+
+.reader-translation {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.reader-translation-skeleton {
+  display: block;
+  height: 16px;
+  margin-top: 4px;
+  border-radius: 4px;
+  background: var(--surface);
+}
+
+.reader-retry {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+@media (min-width: 1024px) {
+  .reader-main.is-translated {
+    max-width: 1216px;
+  }
+
+  /* The title keeps the width it had in one column (720 - 2 x 16): it must not re-wrap and push the text. */
+  .reader-main.is-translated .reader-text h1,
+  .reader-main.is-translated .reader-source {
+    max-width: 688px;
+  }
+
+  /* Each grid row is one paragraph with its translation: the row is as tall as the taller of the two. */
+  .reader-body.is-translated {
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    gap: 0;
+    /* Rows grow as translations land: the reader keeps the place itself (Reader.tsx), not the browser. */
+    overflow-anchor: none;
+  }
+
+  .reader-body.is-translated > [data-paragraph] {
+    margin-bottom: 24px;
+  }
+
+  .reader-body.is-translated > .reader-translation {
+    padding: 0 0 24px 24px;
+    border-left: 1px solid var(--line);
+  }
+}
