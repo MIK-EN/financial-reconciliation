@@ -149,7 +149,13 @@ export function WordPopup({
     const place = () => setStyle(placement(word.element, popup));
     place();
     window.addEventListener("resize", place);
-    return () => window.removeEventListener("resize", place);
+    // Rows of the article grow when a translation arrives above the word: the popup follows it.
+    const observer = new ResizeObserver(place);
+    observer.observe(word.element.closest(".reader-body") ?? document.body);
+    return () => {
+      window.removeEventListener("resize", place);
+      observer.disconnect();
+    };
   }, [sheet, word.element]);
 
   // On a phone the on-screen keyboard shrinks the visual viewport: lift the sheet above it.
