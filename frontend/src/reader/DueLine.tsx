@@ -21,11 +21,11 @@ export function DueLine({ csrfToken, onReview }: { csrfToken: string; onReview: 
 
   if (due === 0) return null;
   return (
-    <p className="due-line body-3">
+    <span className="due-item">
       <span>На сегодня: {due}</span>
       <button type="button" className="btn btn-secondary btn-sm button-sm" onClick={onReview}>
         Повторить
       </button>
-    </p>
+    </span>
   );
 }
