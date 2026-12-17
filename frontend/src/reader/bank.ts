@@ -31,6 +31,8 @@ export interface WordBank {
   /** The latest save attempt per lemma: an answer for one word never touches another. */
   statuses: Readonly<Record<string, SaveStatus>>;
   save: (word: WordToSave) => void;
+  /** The saved copy of this article, once a save of this session has made or found it. */
+  documentId: string | null;
 }
 
 const NONE: ReadonlySet<string> = new Set();
@@ -40,6 +42,7 @@ export function useWordBank(article: Extracted, link: BankLink): WordBank {
   const { csrfToken, signInOpen, onRequestSignIn, onSessionExpired } = link;
   const [saved, setSaved] = useState<ReadonlySet<string>>(NONE);
   const [statuses, setStatuses] = useState<WordBank["statuses"]>({});
+  const [documentId, setDocumentId] = useState<string | null>(null);
   /**
    * Words waiting for a sign-in. Memory only: DR11 asked to duplicate the article in
    * localStorage, which is deliberately not done: the article does not survive a reload
@@ -51,6 +54,7 @@ export function useWordBank(article: Extracted, link: BankLink): WordBank {
 
   useEffect(() => {
     setSaved(NONE);
+    setDocumentId(null);
     if (csrfToken === null) return;
     const controller = new AbortController();
     let live = true;
@@ -83,10 +87,11 @@ export function useWordBank(article: Extracted, link: BankLink): WordBank {
     const mark = (status: SaveStatus) => setStatuses((known) => ({ ...known, [word.lemma]: status }));
     mark("saving");
     try {
-      const documentId = await ensureDocument(csrf);
+      const savedDocumentId = await ensureDocument(csrf);
+      setDocumentId(savedDocumentId);
       await saveWord(csrf, word.lemma, {
         translation: word.translation,
-        document_id: documentId,
+        document_id: savedDocumentId,
         sentence: word.sentence,
       });
       setSaved((known) => new Set(known).add(word.lemma));
@@ -132,5 +137,5 @@ export function useWordBank(article: Extracted, link: BankLink): WordBank {
     pending.current = [];
   }, [signInOpen, csrfToken]);
 
-  return { saved, statuses, save };
+  return { saved, statuses, save, documentId };
 }

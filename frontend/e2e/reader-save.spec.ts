@@ -80,6 +80,8 @@ async function mockBank(page: Page, options: Options = {}): Promise<Calls> {
   await page.route("**/api/v1/auth/login", (route) => route.fulfill({ status: 200, json: ACCOUNT }));
   await page.route("**/api/v1/reader/lemmas", (route) => route.fulfill({ json: { lemmas: options.lemmas ?? [] } }));
   await page.route("**/api/v1/reader/documents", async (route) => {
+    // The end of the article lists the saved articles (GET): only saves are recorded.
+    if (route.request().method() === "GET") return route.fulfill({ json: [] });
     calls.documents.push({
       csrf: route.request().headers()["x-csrf-token"],
       body: route.request().postDataJSON(),

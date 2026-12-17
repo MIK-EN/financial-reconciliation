@@ -12,6 +12,7 @@ import {
 } from "react";
 
 import type { Extracted, ReaderToken } from "./api";
+import { ArticleEnd } from "./ArticleEnd";
 import { useWordBank, type BankLink } from "./bank";
 import { loadPosition, savePosition } from "./position";
 import { sentenceAround } from "./sentence";
@@ -167,9 +168,12 @@ export function Reader({
   onExit,
   bank,
   dialog,
+  onReviewArticle,
 }: {
   article: Extracted;
   onExit: () => void;
+  /** «Повторить их» at the end of the article: the review of the words saved from it. */
+  onReviewArticle: (documentId: string) => void;
   /** The session and the sign-in dialog: the app owns authentication, the reader the saving. */
   bank: BankLink;
   /** The sign-in dialog, rendered beside the reader: the reader is inert while it is open. */
@@ -183,7 +187,7 @@ export function Reader({
   const [open, setOpen] = useState<OpenWord | null>(null);
   const openElement = useRef<HTMLElement | null>(null);
   const phone = useSyncExternalStore(subscribePhone, isPhone, () => false);
-  const { saved, statuses, save } = useWordBank(article, bank);
+  const { saved, statuses, save, documentId } = useWordBank(article, bank);
 
   useEffect(() => {
     setActive(startWord(article, wordMap));
@@ -377,6 +381,13 @@ export function Reader({
               })}
             </div>
           </article>
+          <ArticleEnd
+            csrfToken={bank.csrfToken}
+            sha={article.text_sha256}
+            knownId={documentId}
+            saved={Object.values(statuses).filter((status) => status === "saved").length}
+            onReview={onReviewArticle}
+          />
           <footer className="reader-footer body-6 muted">Словарь: Wiktionary, CC BY-SA 4.0</footer>
         </main>
         {open === null ? null : (

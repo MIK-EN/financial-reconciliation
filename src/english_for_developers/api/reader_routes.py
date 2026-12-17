@@ -1,6 +1,6 @@
 """Reader endpoints: text extraction, dictionary, articles and the personal word bank."""
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Literal
 from uuid import UUID
 
@@ -97,8 +97,24 @@ def _document_json(document: Document) -> dict[str, object]:
     }
 
 
+def _next_intervals(word: UserWord, now: datetime) -> dict[str, dict[str, int]]:
+    """Per rating, the wait the same `schedule()` would give now: `{"minutes": n}` or `{"days": n}`."""
+    card = words.Card(word.ease, word.interval_days, word.repetitions)
+    result: dict[str, dict[str, int]] = {}
+    for rating in words.Rating:
+        wait = words.schedule(card, rating, now)[1] - now
+        result[str(int(rating))] = (
+            {"days": wait.days}
+            if wait >= timedelta(days=1)
+            else {"minutes": round(wait.total_seconds() / 60)}
+        )
+    return result
+
+
 def _word_json(
-    word: UserWord, occurrence: tuple[str, UUID | None, str | None] | None = None
+    word: UserWord,
+    now: datetime,
+    occurrence: tuple[str, UUID | None, str | None] | None = None,
 ) -> dict[str, object]:
     result: dict[str, object] = {
         "id": word.id,
@@ -109,6 +125,7 @@ def _word_json(
         "repetitions": word.repetitions,
         "review_count": word.review_count,
         "due_at": word.due_at,
+        "next_intervals": _next_intervals(word, now),
     }
     if occurrence is not None:
         result["sentence"], result["document_id"], result["document_title"] = occurrence
@@ -295,7 +312,7 @@ def save_word(
         raise ApiError(404, "document_not_found", "Статья не найдена") from exc
     except ValueError as exc:
         raise ApiError(422, "invalid_word", "Слово нельзя сохранить") from exc
-    result = _word_json(word)
+    result = _word_json(word, now)
     db.commit()
     return result
 
@@ -314,7 +331,7 @@ def list_words(
         db, user_id, due_before=now if due == "today" else None, document_id=document_id
     )
     occurrences = words.latest_occurrences(db, user_id, [word.id for word in found], document_id)
-    return [_word_json(word, occurrences.get(word.id)) for word in found]
+    return [_word_json(word, now, occurrences.get(word.id)) for word in found]
 
 
 @router.post("/words/{word_id}/review")
@@ -337,7 +354,7 @@ def review_word(
         raise ApiError(404, "word_not_found", "Слово не найдено") from exc
     except words.StaleReview as exc:
         raise ApiError(409, "stale_review", "Слово уже оценено") from exc
-    result = _word_json(word)
+    result = _word_json(word, now)
     db.commit()
     return result
 
@@ -360,7 +377,7 @@ def update_word(
         raise ApiError(404, "word_not_found", "Слово не найдено") from exc
     except ValueError as exc:
         raise ApiError(422, "invalid_word", "Перевод пустой") from exc
-    result = _word_json(word)
+    result = _word_json(word, now)
     db.commit()
     return result
 
