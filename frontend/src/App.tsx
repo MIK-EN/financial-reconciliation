@@ -27,7 +27,9 @@ import {
 } from "./components/AccountForm";
 import { clearDraft } from "./draft";
 import type { Extracted } from "./reader/api";
+import { DueLine } from "./reader/DueLine";
 import { Reader } from "./reader/Reader";
+import { Review } from "./reader/Review";
 import { SignInDialog } from "./reader/SignInDialog";
 import {
   type TelegramAuthResult,
@@ -76,7 +78,7 @@ type TelegramState =
       csrfToken: string;
     };
 
-type Screen = "home" | "flow" | "account";
+type Screen = "home" | "flow" | "account" | "review";
 
 function keepNewestRun(
   current: RunState | null,
@@ -102,6 +104,8 @@ export function App() {
   const [accountOfferDismissed, setAccountOfferDismissed] = useState(false);
   const [run, setRun] = useState<RunState | null>(null);
   const [article, setArticle] = useState<Extracted | null>(null);
+  /** The review screen shows the words of one article when this is set, otherwise all due words. */
+  const [reviewDocument, setReviewDocument] = useState<string | null>(null);
   const [focusHome, setFocusHome] = useState(false);
   const [telegram, setTelegram] = useState<TelegramState>({ status: "off" });
   const [telegramAttempt, setTelegramAttempt] = useState(0);
@@ -163,9 +167,11 @@ export function App() {
 
     async function restore() {
       let restored: RunState | null = null;
+      let signedIn = false;
       try {
         const context = await getContext();
         if (cancelled) return;
+        signedIn = context.account !== null;
         setGuestCsrfToken(context.csrf_token);
         setAccount(context.account);
         if (window.location.pathname === "/account") {
@@ -183,6 +189,15 @@ export function App() {
       if (cancelled) return;
 
       if (window.location.pathname === "/account") {
+        if (restored !== null) setRun(restored);
+        setLoading(false);
+        return;
+      }
+      // A reload of the review screen stays on it (its article filter is kept in the history entry).
+      if (window.location.pathname === "/review" && signedIn) {
+        const documentId: unknown = window.history.state?.documentId;
+        setReviewDocument(typeof documentId === "string" ? documentId : null);
+        setScreen("review");
         if (restored !== null) setRun(restored);
         setLoading(false);
         return;
@@ -211,9 +226,15 @@ export function App() {
       const next =
         window.location.pathname === "/account"
           ? "account"
-          : event.state?.screen === "flow" && hasRun
-            ? "flow"
-            : "home";
+          : event.state?.screen === "review" && account !== null
+            ? "review"
+            : event.state?.screen === "flow" && hasRun
+              ? "flow"
+              : "home";
+      if (next === "review") {
+        const documentId: unknown = event.state?.documentId;
+        setReviewDocument(typeof documentId === "string" ? documentId : null);
+      }
       setScreen(next);
       setAccountMode(next === "account" && account === null ? "login" : null);
     }
@@ -226,6 +247,12 @@ export function App() {
     window.history.pushState({ screen: "account" }, "", "/account");
     setScreen("account");
     setAccountMode(null);
+  }
+
+  function openReview(documentId: string | null) {
+    window.history.pushState({ screen: "review", documentId }, "", "/review");
+    setReviewDocument(documentId);
+    setScreen("review");
   }
 
   function openFlow() {
@@ -570,6 +597,19 @@ export function App() {
       />
     );
   }
+  if (screen === "review" && account !== null) {
+    return (
+      <Review
+        csrfToken={account.csrf_token}
+        documentId={reviewDocument}
+        onHome={handleHome}
+        onSessionExpired={() => {
+          setAccount(null);
+          handleHome();
+        }}
+      />
+    );
+  }
   if (screen === "home" && article !== null) {
     return (
       <Reader
@@ -588,6 +628,7 @@ export function App() {
             openReaderSignIn();
           },
         }}
+        onReviewArticle={openReview}
         dialog={
           readerSignIn ? (
             <SignInDialog busy={busy} onCancel={() => setReaderSignIn(false)}>
@@ -615,6 +656,11 @@ export function App() {
         onStart={() => void handleStart()}
         onLogin={openLogin}
         onImported={setArticle}
+        dueLine={
+          account === null ? null : (
+            <DueLine csrfToken={account.csrf_token} onReview={() => openReview(null)} />
+          )
+        }
         focusTitle={focusHome}
         onTitleFocused={() => setFocusHome(false)}
         accountNavigation={accountNavigation}

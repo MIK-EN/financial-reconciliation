@@ -1,6 +1,7 @@
 import json
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
+from decimal import Decimal
 from uuid import UUID, uuid4
 
 import pytest
@@ -276,6 +277,40 @@ def test_review_schedules_and_rejects_stale_or_invalid(client, auth) -> None:
     assert client.get(f"{BASE}/words", params={"due": "today"}).json() == []
     bad = client.post(url, headers=auth, json={"rating": 5, "expected_review_count": 1})
     assert bad.status_code == 422
+
+
+def test_words_preview_the_next_intervals_of_schedule(client, auth, test_engine) -> None:
+    """GET /words and the review answer carry what `schedule()` gives for each rating, per word."""
+    new = client.put(f"{BASE}/words/deploy", headers=auth, json={"translation": "a"}).json()
+    old = client.put(f"{BASE}/words/branch", headers=auth, json={"translation": "b"}).json()
+    with Session(test_engine) as db:
+        row = db.get(UserWord, UUID(old["id"]))
+        assert row is not None
+        row.ease, row.interval_days, row.repetitions = Decimal("2.10"), 10, 2
+        db.commit()
+    listed = {w["lemma"]: w for w in client.get(f"{BASE}/words").json()}
+    assert listed["deploy"]["next_intervals"] == {
+        "1": {"minutes": 1},
+        "2": {"days": 1},
+        "3": {"days": 3},
+        "4": {"days": 6},
+    }
+    for lemma, card in (
+        ("deploy", words.Card(Decimal("2.50"), 0, 0)),
+        ("branch", words.Card(Decimal("2.10"), 10, 2)),
+    ):
+        for rating in words.Rating:
+            expected = words.schedule(card, rating, NOW)[0].interval_days
+            got = listed[lemma]["next_intervals"][str(int(rating))]
+            assert got == ({"minutes": 1} if rating is words.Rating.AGAIN else {"days": expected})
+    # 10 days at ease 2.10: hard 12, good 21, easy 27 (not the first-review constants).
+    assert listed["branch"]["next_intervals"]["3"] == {"days": 21}
+    reviewed = client.post(
+        f"{BASE}/words/{new['id']}/review",
+        headers=auth,
+        json={"rating": 3, "expected_review_count": 0},
+    ).json()
+    assert reviewed["next_intervals"]["3"] == {"days": 8}  # 3 days x ease 2.5 = 7.5, half up
 
 
 def test_foreign_resources_are_404(client, auth, test_engine) -> None:

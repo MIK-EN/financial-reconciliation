@@ -24,6 +24,8 @@ interface LandingProps {
   onStart: () => void;
   onLogin: () => void;
   onImported: (article: Extracted) => void;
+  /** «На сегодня: N · Повторить» for a signed-in user (DR3). */
+  dueLine?: ReactNode;
   /** Set when the reader was just closed: focus returns to the page heading. */
   focusTitle: boolean;
   onTitleFocused: () => void;
@@ -245,6 +247,7 @@ export function Landing({
   onStart,
   onLogin,
   onImported,
+  dueLine,
   focusTitle,
   onTitleFocused,
   accountNavigation,
@@ -343,7 +346,10 @@ export function Landing({
                 контексте.
               </p>
             </div>
-            <ImportZone onImported={onImported} />
+            <div className="stack-16">
+              <ImportZone onImported={onImported} />
+              {dueLine}
+            </div>
           </div>
         </section>
 
