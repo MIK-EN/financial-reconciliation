@@ -27,9 +27,11 @@ import {
 } from "./components/AccountForm";
 import { clearDraft } from "./draft";
 import type { Extracted } from "./reader/api";
+import { ContinueLine } from "./reader/ContinueLine";
 import { DueLine } from "./reader/DueLine";
 import { Reader } from "./reader/Reader";
 import { Review } from "./reader/Review";
+import { SavedReader } from "./reader/SavedReader";
 import { SignInDialog } from "./reader/SignInDialog";
 import {
   type TelegramAuthResult,
@@ -78,7 +80,12 @@ type TelegramState =
       csrfToken: string;
     };
 
-type Screen = "home" | "flow" | "account" | "review";
+type Screen = "home" | "flow" | "account" | "review" | "read";
+
+/** `/read/<id>`: a saved article; the id is in the address so a reload (F5) opens the same one. */
+function readIdFromPath(): string | null {
+  return /^\/read\/([^/]+)$/.exec(window.location.pathname)?.[1] ?? null;
+}
 
 function keepNewestRun(
   current: RunState | null,
@@ -106,6 +113,8 @@ export function App() {
   const [article, setArticle] = useState<Extracted | null>(null);
   /** The review screen shows the words of one article when this is set, otherwise all due words. */
   const [reviewDocument, setReviewDocument] = useState<string | null>(null);
+  /** The saved article open in the reader (`screen === "read"`). */
+  const [readDocument, setReadDocument] = useState<string | null>(null);
   const [focusHome, setFocusHome] = useState(false);
   const [telegram, setTelegram] = useState<TelegramState>({ status: "off" });
   const [telegramAttempt, setTelegramAttempt] = useState(0);
@@ -202,6 +211,15 @@ export function App() {
         setLoading(false);
         return;
       }
+      // A reload of a saved article stays on it; a guest has no such article and goes home.
+      const readId = readIdFromPath();
+      if (readId !== null && signedIn) {
+        setReadDocument(readId);
+        setScreen("read");
+        if (restored !== null) setRun(restored);
+        setLoading(false);
+        return;
+      }
       const isHomeEntry = window.history.state?.screen === "home";
       if (restored !== null) {
         setRun(restored);
@@ -223,14 +241,18 @@ export function App() {
 
   useEffect(() => {
     function handlePopState(event: PopStateEvent) {
+      const readId = readIdFromPath();
       const next =
         window.location.pathname === "/account"
           ? "account"
+          : readId !== null && account !== null
+            ? "read"
           : event.state?.screen === "review" && account !== null
             ? "review"
             : event.state?.screen === "flow" && hasRun
               ? "flow"
               : "home";
+      if (next === "read") setReadDocument(readId);
       if (next === "review") {
         const documentId: unknown = event.state?.documentId;
         setReviewDocument(typeof documentId === "string" ? documentId : null);
@@ -253,6 +275,12 @@ export function App() {
     window.history.pushState({ screen: "review", documentId }, "", "/review");
     setReviewDocument(documentId);
     setScreen("review");
+  }
+
+  function openArticle(documentId: string) {
+    window.history.pushState({ screen: "read" }, "", `/read/${documentId}`);
+    setReadDocument(documentId);
+    setScreen("read");
   }
 
   function openFlow() {
@@ -589,10 +617,52 @@ export function App() {
             ? openFlow
             : undefined
         }
+        onReview={() => openReview(null)}
+        onOpenArticle={openArticle}
         onLogout={() => void handleLogout()}
         onExpired={() => {
           setAccount(null);
           openLogin();
+        }}
+      />
+    );
+  }
+  // An ended session keeps the article open: the sign-in dialog opens over it (DR11).
+  const readerDialog = readerSignIn ? (
+    <SignInDialog busy={busy} onCancel={() => setReaderSignIn(false)}>
+      <AccountForm
+        mode="login"
+        busy={busy}
+        error={accountError}
+        onSubmit={handleLogin}
+        onCancel={() => setReaderSignIn(false)}
+        telegram={telegramOption}
+        intro="Войдите, чтобы сохранить слово. Статья останется открытой."
+      />
+    </SignInDialog>
+  ) : null;
+  const readerBank = {
+    csrfToken: account?.csrf_token ?? null,
+    signInOpen: readerSignIn,
+    onRequestSignIn: openReaderSignIn,
+    onSessionExpired: () => {
+      setAccount(null);
+      openReaderSignIn();
+    },
+  };
+  if (screen === "read" && readDocument !== null && (account !== null || readerSignIn)) {
+    return (
+      <SavedReader
+        key={readDocument}
+        documentId={readDocument}
+        bank={readerBank}
+        dialog={readerDialog}
+        onHome={handleHome}
+        onCabinet={openAccount}
+        onReviewArticle={openReview}
+        onLoadExpired={() => {
+          setAccount(null);
+          handleHome();
         }}
       />
     );
@@ -619,31 +689,9 @@ export function App() {
           setReaderSignIn(false);
           setFocusHome(true);
         }}
-        bank={{
-          csrfToken: account?.csrf_token ?? null,
-          signInOpen: readerSignIn,
-          onRequestSignIn: openReaderSignIn,
-          onSessionExpired: () => {
-            setAccount(null);
-            openReaderSignIn();
-          },
-        }}
+        bank={readerBank}
         onReviewArticle={openReview}
-        dialog={
-          readerSignIn ? (
-            <SignInDialog busy={busy} onCancel={() => setReaderSignIn(false)}>
-              <AccountForm
-                mode="login"
-                busy={busy}
-                error={accountError}
-                onSubmit={handleLogin}
-                onCancel={() => setReaderSignIn(false)}
-                telegram={telegramOption}
-                intro="Войдите, чтобы сохранить слово. Статья останется открытой."
-              />
-            </SignInDialog>
-          ) : null
-        }
+        dialog={readerDialog}
       />
     );
   }
@@ -658,7 +706,10 @@ export function App() {
         onImported={setArticle}
         dueLine={
           account === null ? null : (
-            <DueLine csrfToken={account.csrf_token} onReview={() => openReview(null)} />
+            <div className="due-line body-3">
+              <ContinueLine csrfToken={account.csrf_token} onOpen={openArticle} />
+              <DueLine csrfToken={account.csrf_token} onReview={() => openReview(null)} />
+            </div>
           )
         }
         focusTitle={focusHome}

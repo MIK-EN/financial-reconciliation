@@ -15,6 +15,10 @@ export interface Extracted {
   text_sha256: string;
   truncated: boolean;
   paragraphs: ReaderToken[][];
+  /** Set for an article opened from the bank: it is already saved, `text` is then empty. */
+  documentId?: string;
+  /** The server's reading position of a saved article (DR5). */
+  startParagraph?: number;
 }
 
 export type ExtractInput =
@@ -116,10 +120,11 @@ export function isTooLarge(error: unknown): boolean {
 
 async function bankRequest<T>(
   path: string,
-  method: "GET" | "POST" | "PUT",
+  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
   csrfToken: string | null,
   body?: unknown,
   signal?: AbortSignal,
+  keepalive = false,
 ): Promise<T> {
   const response = await fetch(`/api/v1/reader/${path}`, {
     method,
@@ -131,10 +136,12 @@ async function bankRequest<T>(
     },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     ...(signal === undefined ? {} : { signal }),
+    ...(keepalive ? { keepalive } : {}),
   });
   if (!response.ok) {
     throw new ApiRequestError(response.status, parseApiError(await readBody(response, true)));
   }
+  if (response.status === 204) return undefined as T;
   return (await readBody(response, false)) as T;
 }
 
@@ -178,6 +185,7 @@ export interface BankWord {
   /** What each rating would schedule, from the server's `schedule()`. */
   next_intervals: Record<1 | 2 | 3 | 4, { days: number } | { minutes: number }>;
   sentence: string | null;
+  document_id: string | null;
   document_title: string | null;
 }
 
@@ -218,6 +226,7 @@ function parseWord(value: unknown): BankWord {
       4: parseInterval(intervals["4"]),
     },
     sentence: typeof data.sentence === "string" && data.sentence !== "" ? data.sentence : null,
+    document_id: typeof data.document_id === "string" ? data.document_id : null,
     document_title: typeof data.document_title === "string" ? data.document_title : null,
   };
 }
@@ -240,6 +249,96 @@ export async function fetchWords(
   );
   if (!Array.isArray(data)) throw new Error("Invalid reader response");
   return data.map(parseWord);
+}
+
+/** A saved article as GET /documents lists it (the text itself stays on the server). */
+export interface DocumentItem {
+  id: string;
+  title: string;
+  source_url: string | null;
+  word_count: number;
+  last_paragraph: number;
+  created_at: string;
+  text_sha256: string | null;
+}
+
+function parseDocumentItem(value: unknown): DocumentItem {
+  if (value === null || typeof value !== "object") throw new Error("Invalid reader response");
+  const data = value as Record<string, unknown>;
+  if (
+    typeof data.id !== "string" ||
+    typeof data.title !== "string" ||
+    typeof data.word_count !== "number" ||
+    typeof data.last_paragraph !== "number" ||
+    typeof data.created_at !== "string"
+  ) {
+    throw new Error("Invalid reader response");
+  }
+  return {
+    id: data.id,
+    title: data.title,
+    source_url: typeof data.source_url === "string" ? data.source_url : null,
+    word_count: data.word_count,
+    last_paragraph: data.last_paragraph,
+    created_at: data.created_at,
+    text_sha256: typeof data.text_sha256 === "string" ? data.text_sha256 : null,
+  };
+}
+
+/** The user's articles, newest first. */
+export async function fetchDocuments(signal: AbortSignal): Promise<DocumentItem[]> {
+  const data = await bankRequest<unknown>("documents", "GET", null, undefined, signal);
+  if (!Array.isArray(data)) throw new Error("Invalid reader response");
+  return data.map(parseDocumentItem);
+}
+
+/** A saved article ready for the reader: its tokens and the server's reading position. */
+export async function fetchDocument(id: string, signal: AbortSignal): Promise<Extracted> {
+  const data = await bankRequest<unknown>(`documents/${encodeURIComponent(id)}`, "GET", null, undefined, signal);
+  const item = parseDocumentItem(data);
+  const paragraphs = (data as { paragraphs?: unknown }).paragraphs;
+  if (!Array.isArray(paragraphs)) throw new Error("Invalid reader response");
+  const parsed = parseExtracted({
+    title: item.title,
+    source_url: item.source_url,
+    text: "",
+    text_sha256: (data as { text_sha256?: unknown }).text_sha256,
+    truncated: false,
+    paragraphs,
+  });
+  return { ...parsed, documentId: item.id, startParagraph: item.last_paragraph };
+}
+
+export async function deleteDocument(csrfToken: string, id: string): Promise<void> {
+  await bankRequest<void>(`documents/${encodeURIComponent(id)}`, "DELETE", csrfToken);
+}
+
+/** Fire-and-forget by design: a lost position is a convenience lost, never an error. */
+export async function saveReadingPosition(csrfToken: string, id: string, paragraph: number): Promise<void> {
+  await bankRequest<unknown>(
+    `documents/${encodeURIComponent(id)}`,
+    "PATCH",
+    csrfToken,
+    { last_paragraph: paragraph },
+    undefined,
+    true,
+  );
+}
+
+export async function updateTranslation(csrfToken: string, wordId: string, translation: string): Promise<BankWord> {
+  return parseWord(
+    await bankRequest<unknown>(`words/${encodeURIComponent(wordId)}`, "PATCH", csrfToken, { translation }),
+  );
+}
+
+export async function deleteWord(csrfToken: string, wordId: string): Promise<void> {
+  await bankRequest<void>(`words/${encodeURIComponent(wordId)}`, "DELETE", csrfToken);
+}
+
+/** The saved copy of an article (found by the text hash) with its server position, or null if it was never saved. */
+export async function findDocument(sha: string, signal: AbortSignal): Promise<DocumentItem | null> {
+  const found = (await fetchDocuments(signal)).find((item) => item.text_sha256 === sha);
+  return found ?? null;
 }
 
 /** The id of the saved copy of an article (found by the text hash), or null if it was never saved. */

@@ -4,6 +4,7 @@ import { ApiRequestError } from "../api";
 import type { AccountContext } from "../types";
 import { FlowShell } from "./FlowShell";
 import { Vocabulary } from "../vocabulary/Vocabulary";
+import { CabinetBank } from "../reader/Cabinet";
 import { Textbook } from "../textbook/Textbook";
 import "./account.css";
 
@@ -29,6 +30,8 @@ export function AccountDashboard({
   onStart,
   onResult,
   onContinue,
+  onReview,
+  onOpenArticle,
   onLogout,
   onExpired,
 }: {
@@ -39,6 +42,8 @@ export function AccountDashboard({
   onStart: () => void;
   onResult: () => void;
   onContinue?: () => void;
+  onReview: () => void;
+  onOpenArticle: (documentId: string) => void;
   onLogout: () => void;
   onExpired: () => void;
 }) {
@@ -99,6 +104,14 @@ export function AccountDashboard({
         <h1 className="heading-3">Личный кабинет</h1>
         <p className="body-6 muted">Немного практики каждый день.</p>
         {error && <p role="alert">{error}</p>}
+        <CabinetBank
+          csrfToken={account.csrf_token}
+          onHome={onHome}
+          onReview={onReview}
+          onOpenArticle={onOpenArticle}
+          onExpired={onExpired}
+        />
+        <h2 className="heading-6 cabinet-presets">Готовые наборы слов</h2>
         </>}
         {view !== "textbook" && <Vocabulary userId={account.user_id} view={view} navigate={navigate} />}
         {(view === null || view === "textbook") && (

@@ -42,7 +42,7 @@ export function useWordBank(article: Extracted, link: BankLink): WordBank {
   const { csrfToken, signInOpen, onRequestSignIn, onSessionExpired } = link;
   const [saved, setSaved] = useState<ReadonlySet<string>>(NONE);
   const [statuses, setStatuses] = useState<WordBank["statuses"]>({});
-  const [documentId, setDocumentId] = useState<string | null>(null);
+  const [documentId, setDocumentId] = useState<string | null>(article.documentId ?? null);
   /**
    * Words waiting for a sign-in. Memory only: DR11 asked to duplicate the article in
    * localStorage, which is deliberately not done: the article does not survive a reload
@@ -54,7 +54,7 @@ export function useWordBank(article: Extracted, link: BankLink): WordBank {
 
   useEffect(() => {
     setSaved(NONE);
-    setDocumentId(null);
+    setDocumentId(article.documentId ?? null);
     if (csrfToken === null) return;
     const controller = new AbortController();
     let live = true;
@@ -71,6 +71,8 @@ export function useWordBank(article: Extracted, link: BankLink): WordBank {
   }, [csrfToken]);
 
   function ensureDocument(csrf: string): Promise<string> {
+    // An article opened from the bank is already saved: its text never reached the client.
+    if (article.documentId !== undefined) return Promise.resolve(article.documentId);
     const cached = documentCache.current;
     if (cached?.sha === article.text_sha256 && cached.csrf === csrf) return cached.id;
     const id = saveDocument(csrf, article);

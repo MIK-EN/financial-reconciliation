@@ -11,10 +11,10 @@ import {
   type ReactElement,
 } from "react";
 
-import type { Extracted, ReaderToken } from "./api";
+import { findDocument, type DocumentItem, type Extracted, type ReaderToken } from "./api";
 import { ArticleEnd } from "./ArticleEnd";
 import { useWordBank, type BankLink } from "./bank";
-import { loadPosition, savePosition } from "./position";
+import { savePosition, startParagraph, useServerPosition } from "./position";
 import { sentenceAround } from "./sentence";
 import { POPUP_ID, WordPopup, type OpenWord } from "./WordPopup";
 import "./reader.css";
@@ -88,7 +88,7 @@ function buildWordMap(paragraphs: ReaderToken[][]): WordMap {
 
 /** The roving tab stop starts where the reading position is, not at the top of the text. */
 function startWord(article: Extracted, map: WordMap): number {
-  const start = loadPosition(article.text_sha256, article.paragraphs.length);
+  const start = startParagraph(article);
   for (let at = start; at < map.counts.length; at += 1) {
     if ((map.counts[at] ?? 0) > 0) return map.starts[at] ?? 0;
   }
@@ -188,6 +188,30 @@ export function Reader({
   const openElement = useRef<HTMLElement | null>(null);
   const phone = useSyncExternalStore(subscribePhone, isPhone, () => false);
   const { saved, statuses, save, documentId } = useWordBank(article, bank);
+  // A text read again that is already in the bank: its saved copy is found by the hash (DR5).
+  const [found, setFound] = useState<DocumentItem | null>(null);
+  useEffect(() => {
+    setFound(null);
+    if (bank.csrfToken === null || article.documentId !== undefined) return;
+    const controller = new AbortController();
+    findDocument(article.text_sha256, controller.signal)
+      .then(setFound)
+      .catch(() => undefined); // The position is a convenience: no message.
+    return () => controller.abort();
+  }, [bank.csrfToken, article]);
+  const pushPosition = useServerPosition(bank.csrfToken, documentId ?? found?.id ?? null);
+
+  // The server remembers further than this browser: continue there unless the reader already moved.
+  useEffect(() => {
+    const root = articleRef.current;
+    if (found === null || root === null || found.last_paragraph >= article.paragraphs.length) return;
+    const here = currentParagraph(Array.from(root.querySelectorAll<HTMLElement>("[data-paragraph]")));
+    // The reader who already went further than the server's position is left where they are.
+    if (found.last_paragraph <= Math.max(startParagraph(article), here)) return;
+    root
+      ?.querySelector<HTMLElement>(`[data-paragraph="${found.last_paragraph}"]`)
+      ?.scrollIntoView({ block: "start" });
+  }, [found, article]);
 
   useEffect(() => {
     setActive(startWord(article, wordMap));
@@ -269,7 +293,7 @@ export function Reader({
   }
 
   useLayoutEffect(() => {
-    const start = loadPosition(article.text_sha256, article.paragraphs.length);
+    const start = startParagraph(article);
     const target = articleRef.current?.querySelector<HTMLElement>(`[data-paragraph="${start}"]`);
     if (target === null || target === undefined || start === 0) window.scrollTo(0, 0);
     else target.scrollIntoView({ block: "start" });
@@ -292,7 +316,11 @@ export function Reader({
       // A text that fits on the screen is already fully read.
       setPercent(range <= 0 ? 100 : Math.min(100, Math.round((window.scrollY / range) * 100)));
       // The position is written only after a real scroll, never on mount.
-      if (scrolled) savePosition(article.text_sha256, currentParagraph(elements));
+      if (scrolled) {
+        const paragraph = currentParagraph(elements);
+        savePosition(article.text_sha256, paragraph);
+        pushPosition(paragraph);
+      }
     }
     function schedule() {
       if (frame === 0) frame = window.requestAnimationFrame(update);
@@ -307,7 +335,7 @@ export function Reader({
       window.removeEventListener("scroll", onScroll);
       if (frame !== 0) window.cancelAnimationFrame(frame);
     };
-  }, [article]);
+  }, [article, pushPosition]);
 
   return (
     <>
