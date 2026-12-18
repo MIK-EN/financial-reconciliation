@@ -250,8 +250,9 @@ chmod 600 .env.production
 После успешного CI на push в `main` workflow `Deploy`:
 
 1. Задание `build-images` собирает `backend` и `proxy` для коммита и публикует `ghcr.io/mik-en/efd-backend:<sha>` и `ghcr.io/mik-en/efd-proxy:<sha>`; сервер ничего не собирает.
-2. По SSH запускается `scripts/vps-deploy.sh`: бэкап → fast-forward кода → `pull` → `migrate` → `import-content` → `up --wait`; при изменении `deploy/Caddyfile` перезапуск Caddy; проверка `DEPLOY_HEALTH_URL`, если задан.
-3. При сбое код возвращается к предыдущему коммиту и поднимаются образы предыдущего выпуска (их SHA — в `.deployed-sha`; при первом выпуске — локальные `:local`). Схема БД остаётся на версии момента сбоя: откат — из бэкапа («Откат схемы и контента»).
+2. По SSH запускается `scripts/vps-deploy.sh`: бэкап → fast-forward кода → `pull` → `migrate` → `import-content` → `up --wait`; при изменении `deploy/Caddyfile` перезапуск Caddy; дополнительная серверная проверка `DEPLOY_HEALTH_URL`, если задан (неудача — откат).
+3. После SSH-шага `scripts/smoke.sh "$PRODUCTION_URL"` с runner GitHub (раздел «Проверка после выпуска и сигнал о сбое»).
+4. При сбое кода (SSH-шаг красный) код возвращается к предыдущему коммиту и поднимаются образы предыдущего выпуска (их SHA — в `.deployed-sha`; при первом выпуске — локальные `:local`). Схема БД остаётся на версии момента сбоя: откат — из бэкапа («Откат схемы и контента»).
 
 Ручной запуск: Actions → Deploy → Run workflow → `main`.
 
@@ -280,6 +281,8 @@ ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub     # на сервере; до
 После настройки удалите закрытый ключ с машины разработчика или храните в защищённом месте.
 
 **Образы из GHCR.** После первой публикации сделайте пакеты `efd-backend` и `efd-proxy` публичными (GitHub → Packages → Package settings; секретов в образах нет), иначе серверу нужен `docker login ghcr.io` с токеном `read:packages`. Проверка: `docker pull ghcr.io/mik-en/efd-backend:<sha>`.
+
+**Проверка после выпуска и сигнал о сбое.** `DEPLOY_HEALTH_URL` в `.env.production` — только дополнительная проверка на сервере (её провал откатывает выпуск). «Зелёным» Deploy делает публичная проверка: шаг `Smoke-test production` вызывает `scripts/smoke.sh "$PRODUCTION_URL"` (до 5 попыток с паузой 10 с): `/` — 200 и `id="root"`, `/api/v1/health` — 200 и `"status":"ok"`. Если SSH-шаг красный, smoke не запускается и код выхода SSH не маскируется. `PRODUCTION_URL` (например `https://<домен>`, не секрет) задаётся в Settings → Environments → production → Variables; без неё шаг красный с понятной ошибкой. Красный `Deploy` или `Refresh Telegram signing keys` на `main` открывает issue «`<workflow>` failed on `<sha>`» с меткой `ci-failure` (workflow `Notify failure`); повторный сбой того же workflow добавляет комментарий, следующий успех закрывает issue. В тексте — только SHA и ссылка на запуск. Локально smoke: `bash scripts/smoke.sh http://127.0.0.1:<порт>`.
 
 **Коды завершения** (логи — в запуске `Deploy`):
 
