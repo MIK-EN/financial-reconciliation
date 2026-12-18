@@ -47,7 +47,7 @@ check_files() {
 
 check_messages() {
   # Paths like ".claude/agents" are not an assistant name.
-  if sed 's#\.claude/##g' | grep -qiE "$FORBIDDEN_RE"; then
+  if sed 's#\.claude/##g' | grep -iE "$FORBIDDEN_RE" > /dev/null; then
     echo "::warning title=Commit messages::Commit messages contain Co-authored-by or an AI assistant name, which AGENTS.md forbids."
   fi
 }
