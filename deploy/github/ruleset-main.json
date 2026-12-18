@@ -12,7 +12,7 @@
     {
       "actor_id": 5,
       "actor_type": "RepositoryRole",
-      "bypass_mode": "always"
+      "bypass_mode": "pull_request"
     }
   ],
   "rules": [
@@ -33,10 +33,10 @@
       "parameters": {
         "strict_required_status_checks_policy": false,
         "required_status_checks": [
-          { "context": "Python 3.13 quality" },
-          { "context": "Browser E2E (Chromium)" },
-          { "context": "Stack smoke (compose)" },
-          { "context": "ci-lint" }
+          { "context": "Python 3.13 quality", "integration_id": 15368 },
+          { "context": "Browser E2E (Chromium)", "integration_id": 15368 },
+          { "context": "Stack smoke (compose)", "integration_id": 15368 },
+          { "context": "ci-lint", "integration_id": 15368 }
         ]
       }
     }

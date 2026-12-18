@@ -178,12 +178,12 @@ PGUSER=english_dev PGDATABASE=english_for_developers PG_EXEC="docker exec -i eng
 
 ### Защита ветки main
 
-Правила ruleset описаны как код в `deploy/github/ruleset-main.json`: PR обязателен (0 approve), обязательные checks `Python 3.13 quality`, `Browser E2E (Chromium)`, `Stack smoke (compose)`, `ci-lint`, запрещены force-push и удаление, обход — роль admin (владелец). Имена checks совпадают с `name:` jobs в `ci.yml`: переименовывать только вместе с ruleset, иначе merge встанет.
+Правила ruleset описаны как код в `deploy/github/ruleset-main.json`: PR обязателен (0 approve), обязательные checks `Python 3.13 quality`, `Browser E2E (Chromium)`, `Stack smoke (compose)`, `ci-lint`, запрещены force-push и удаление, обход — роль admin (владелец) только в режиме `pull_request`: прямой push и force-push в `main` блокируются для всех, включая владельца (агент работает под учётной записью владельца, поэтому режим `always` ничего бы не защищал); checks привязаны к GitHub Actions (`integration_id` 15368). Имена checks совпадают с `name:` jobs в `ci.yml`: переименовывать только вместе с ruleset, иначе merge встанет.
 
 - Применить (настройка репозитория, только владелец): `gh api repos/MIK-EN/financial-reconciliation/rulesets --method POST --input deploy/github/ruleset-main.json`.
-- Проверить: `gh api repos/MIK-EN/financial-reconciliation/rulesets`; PR с красным check не сливается через `gh pr merge`; прямой `git push origin main` отклоняется.
+- Проверить: `gh api repos/MIK-EN/financial-reconciliation/rulesets` (ruleset в списке, `enforcement: active`); тестовый PR с красным check — кнопка merge заблокирована, `gh pr merge` отказывает. Прямой push в `main` не пробуйте: если правило не сработало, push запустит CI и Deploy; режим `pull_request` у bypass документирован GitHub. Первое применение можно сделать с `"enforcement": "evaluate"` и посмотреть Rule Insights.
 - Откатить: `gh api repos/MIK-EN/financial-reconciliation/rulesets/<id> --method DELETE` (id — из списка выше).
-- Авария: владелец сливает через обход в интерфейсе GitHub (или `gh pr merge --admin`). Агент обходом не пользуется.
+- Авария: владелец сливает PR через обход в интерфейсе GitHub (`--admin`). Агент обходом не пользуется — это дисциплина, не техника: bypass выдан той же учётной записи.
 
 ## Публичное размещение на VPS
 

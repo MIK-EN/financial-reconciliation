@@ -22,4 +22,4 @@
 - `git diff --name-only` без `--no-renames` скрывает старый путь переноса кода в `docs/`; `grep -q` в конвейере под `pipefail` ловит SIGPIPE (SC2337).
 - Команды черновых проверок в цепочке: после каждой смотреть результат (`git revert -q` не существует, «проверка nginx» шла на сломанном Dockerfile).
 - Миграции — expand/contract: откат кода не откатывает схему (`decisions.md`, 2026-12-18).
-- Падение единичного e2e (`reader-cabinet.spec.ts:542`), не связанное с diff: один перезапуск failed job, затем запись о флейке.
+- Падение единичного e2e (тест «leaving a saved article sends the position at once»), не связанное с diff: один перезапуск failed job, затем запись о флейке.
