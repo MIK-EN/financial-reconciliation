@@ -95,5 +95,7 @@ def test_ci_workflow_runs_heavy_steps_unless_scope_says_false() -> None:
     # detect step must run under `bash` (pipefail) so a crash is red, not silent.
     text = (Path(__file__).resolve().parents[2] / ".github/workflows/ci.yml").read_text()
     assert "steps.scope.outputs.code == 'true'" not in text
-    assert text.count("steps.scope.outputs.code != 'false'") >= 2
-    assert text.count("id: scope\n        shell: bash\n") == 2
+    assert text.count("steps.scope.outputs.code != 'false'") >= 3
+    detect_steps = text.count("id: scope\n")
+    assert detect_steps >= 3
+    assert text.count("id: scope\n        shell: bash\n") == detect_steps
