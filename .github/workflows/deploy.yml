@@ -136,4 +136,6 @@ jobs:
         env:
           SHA: ${{ steps.ssh.outputs.sha || 'unavailable' }}
           RESULT: ${{ job.status }}
-        run: printf 'Commit `%s`\n\nResult **%s**\n' "$SHA" "$RESULT" >> "$GITHUB_STEP_SUMMARY"
+        run: |
+          # shellcheck disable=SC2016 # backticks are literal Markdown
+          printf 'Commit `%s`\n\nResult **%s**\n' "$SHA" "$RESULT" >> "$GITHUB_STEP_SUMMARY"
