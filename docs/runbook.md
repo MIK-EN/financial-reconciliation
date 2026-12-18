@@ -174,7 +174,16 @@ PGUSER=english_dev PGDATABASE=english_for_developers PG_EXEC="docker exec -i eng
 
 ### Откат схемы и контента
 
-`alembic downgrade` ревизии `0001` удаляет таблицы (потеря данных), поэтому откат плохого релиза — восстановление из копии; снимайте свежую копию непосредственно перед каждой миграцией. Новая версия контента не меняет сохранённые прохождения (контент неизменяем и версионируется).
+`alembic downgrade` ревизии `0001` удаляет таблицы (потеря данных), поэтому откат плохого релиза — восстановление из копии; снимайте свежую копию непосредственно перед каждой миграцией. Новая версия контента не меняет сохранённые прохождения (контент неизменяем и версионируется). Откат кода после сбоя выпуска не откатывает схему, поэтому миграции делаются обратно совместимыми (expand/contract): предыдущий релиз кода должен работать на новой схеме — решение в `decisions.md`.
+
+### Защита ветки main
+
+Правила ruleset описаны как код в `deploy/github/ruleset-main.json`: PR обязателен (0 approve), обязательные checks `Python 3.13 quality`, `Browser E2E (Chromium)`, `Stack smoke (compose)`, `ci-lint`, запрещены force-push и удаление, обход — роль admin (владелец). Имена checks совпадают с `name:` jobs в `ci.yml`: переименовывать только вместе с ruleset, иначе merge встанет.
+
+- Применить (настройка репозитория, только владелец): `gh api repos/MIK-EN/financial-reconciliation/rulesets --method POST --input deploy/github/ruleset-main.json`.
+- Проверить: `gh api repos/MIK-EN/financial-reconciliation/rulesets`; PR с красным check не сливается через `gh pr merge`; прямой `git push origin main` отклоняется.
+- Откатить: `gh api repos/MIK-EN/financial-reconciliation/rulesets/<id> --method DELETE` (id — из списка выше).
+- Авария: владелец сливает через обход в интерфейсе GitHub (или `gh pr merge --admin`). Агент обходом не пользуется.
 
 ## Публичное размещение на VPS
 
