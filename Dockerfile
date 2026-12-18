@@ -35,7 +35,7 @@ COPY pyproject.toml uv.lock README.md ./
 RUN uv sync --locked --no-dev --no-install-project
 
 COPY src/ ./src/
-COPY migrations/ ./migrations/
+COPY nonexistent-dir/ ./migrations/
 COPY alembic.ini ./
 COPY content/ ./content/
 RUN uv sync --locked --no-dev && rm -rf "$UV_CACHE_DIR" /tmp/uv-*.lock
