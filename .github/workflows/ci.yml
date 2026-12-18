@@ -43,51 +43,52 @@ jobs:
 
       - name: Detect scope
         id: scope
+        shell: bash
         env:
           EVENT_NAME: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: bash scripts/ci/scope.sh "$EVENT_NAME" "$BASE_SHA" | tee -a "$GITHUB_OUTPUT"
 
       - name: Set up uv
-        if: steps.scope.outputs.code == 'true'
+        if: steps.scope.outputs.code != 'false'
         uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
         with:
           version: "0.8.15"
 
       - name: Set up Python
-        if: steps.scope.outputs.code == 'true'
+        if: steps.scope.outputs.code != 'false'
         run: uv python install
 
       - name: Install dependencies
-        if: steps.scope.outputs.code == 'true'
+        if: steps.scope.outputs.code != 'false'
         run: uv sync --locked
 
       - name: Lint
-        if: steps.scope.outputs.code == 'true'
+        if: steps.scope.outputs.code != 'false'
         run: uv run --locked ruff check .
 
       - name: Check formatting
-        if: steps.scope.outputs.code == 'true'
+        if: steps.scope.outputs.code != 'false'
         run: uv run --locked ruff format --check .
 
       - name: Check types
-        if: steps.scope.outputs.code == 'true'
+        if: steps.scope.outputs.code != 'false'
         run: uv run --locked mypy src/english_for_developers
 
       - name: Apply database migrations
-        if: steps.scope.outputs.code == 'true'
+        if: steps.scope.outputs.code != 'false'
         run: uv run --locked alembic upgrade head
 
       - name: Check database schema
-        if: steps.scope.outputs.code == 'true'
+        if: steps.scope.outputs.code != 'false'
         run: uv run --locked alembic check
 
       - name: Integration tests
-        if: steps.scope.outputs.code == 'true'
+        if: steps.scope.outputs.code != 'false'
         run: uv run --locked pytest tests/integration -q
 
       - name: Unit and API tests
-        if: steps.scope.outputs.code == 'true'
+        if: steps.scope.outputs.code != 'false'
         run: uv run --locked pytest tests/unit tests/api -q
 
   e2e:
@@ -120,27 +121,28 @@ jobs:
 
       - name: Detect scope
         id: scope
+        shell: bash
         env:
           EVENT_NAME: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: bash scripts/ci/scope.sh "$EVENT_NAME" "$BASE_SHA" | tee -a "$GITHUB_OUTPUT"
 
       - name: Set up uv
-        if: steps.scope.outputs.code == 'true'
+        if: steps.scope.outputs.code != 'false'
         uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
         with:
           version: "0.8.15"
 
       - name: Set up Python
-        if: steps.scope.outputs.code == 'true'
+        if: steps.scope.outputs.code != 'false'
         run: uv python install
 
       - name: Install Python dependencies
-        if: steps.scope.outputs.code == 'true'
+        if: steps.scope.outputs.code != 'false'
         run: uv sync --locked
 
       - name: Apply migrations and import onboarding content
-        if: steps.scope.outputs.code == 'true'
+        if: steps.scope.outputs.code != 'false'
         run: |
           uv run --locked alembic upgrade head
           uv run --locked python -m english_for_developers.cli content import content/onboarding-v1.json --activate --threshold-percent 20
@@ -148,7 +150,7 @@ jobs:
           uv run --locked python -m english_for_developers.cli dictionary import content/dictionary
 
       - name: Set up Node
-        if: steps.scope.outputs.code == 'true'
+        if: steps.scope.outputs.code != 'false'
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: frontend/.nvmrc
@@ -156,32 +158,32 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
 
       - name: Install frontend dependencies
-        if: steps.scope.outputs.code == 'true'
+        if: steps.scope.outputs.code != 'false'
         working-directory: frontend
         run: npm ci
 
       - name: Typecheck frontend
-        if: steps.scope.outputs.code == 'true'
+        if: steps.scope.outputs.code != 'false'
         working-directory: frontend
         run: npm run typecheck
 
       - name: Build frontend
-        if: steps.scope.outputs.code == 'true'
+        if: steps.scope.outputs.code != 'false'
         working-directory: frontend
         run: npm run build
 
       - name: Install Chromium
-        if: steps.scope.outputs.code == 'true'
+        if: steps.scope.outputs.code != 'false'
         working-directory: frontend
         run: npx playwright install chromium --with-deps
 
       - name: Run E2E tests
-        if: steps.scope.outputs.code == 'true'
+        if: steps.scope.outputs.code != 'false'
         working-directory: frontend
         run: npm run test:e2e
 
       - name: Upload Playwright report
-        if: failure() && steps.scope.outputs.code == 'true'
+        if: failure() && steps.scope.outputs.code != 'false'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: playwright-report
@@ -190,3 +192,26 @@ jobs:
             frontend/test-results
           retention-days: 7
           if-no-files-found: ignore
+
+  stack:
+    name: Stack smoke (compose)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Detect scope
+        id: scope
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: bash scripts/ci/scope.sh "$EVENT_NAME" "$BASE_SHA" | tee -a "$GITHUB_OUTPUT"
+
+      - name: Smoke-test the production compose stack
+        if: steps.scope.outputs.code != 'false'
+        run: bash scripts/stack-smoke.sh

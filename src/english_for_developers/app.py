@@ -13,6 +13,7 @@ from english_for_developers.api.account_routes import router as account_router
 from english_for_developers.api.auth_routes import router as auth_router
 from english_for_developers.api.browser_routes import router as browser_router
 from english_for_developers.api.errors import ApiError
+from english_for_developers.api.health_routes import router as health_router
 from english_for_developers.api.reader_routes import router as reader_router
 from english_for_developers.api.request_logging import configure_request_logging, log_request
 from english_for_developers.api.textbook_routes import router as textbook_router
@@ -166,6 +167,7 @@ def create_app() -> FastAPI:
     app.include_router(account_router)
     app.include_router(auth_router)
     app.include_router(browser_router)
+    app.include_router(health_router)
     app.include_router(trainer_router)
     app.include_router(textbook_router)
     app.include_router(reader_router)

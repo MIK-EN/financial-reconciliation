@@ -88,3 +88,14 @@ def test_missing_or_broken_base_is_full(repo: Path, bad_base: str) -> None:
 
 def test_empty_diff_is_full(repo: Path) -> None:
     assert scope(repo, "pull_request", base(repo)) == "code=true"
+
+
+def test_ci_workflow_runs_heavy_steps_unless_scope_says_false() -> None:
+    # A crashed scope.sh leaves `code` empty: heavy steps must still run, and the
+    # detect step must run under `bash` (pipefail) so a crash is red, not silent.
+    text = (Path(__file__).resolve().parents[2] / ".github/workflows/ci.yml").read_text()
+    assert "steps.scope.outputs.code == 'true'" not in text
+    assert text.count("steps.scope.outputs.code != 'false'") >= 3
+    detect_steps = text.count("id: scope\n")
+    assert detect_steps >= 3
+    assert text.count("id: scope\n        shell: bash\n") == detect_steps
