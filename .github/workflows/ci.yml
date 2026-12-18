@@ -192,3 +192,26 @@ jobs:
             frontend/test-results
           retention-days: 7
           if-no-files-found: ignore
+
+  stack:
+    name: Stack smoke (compose)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Detect scope
+        id: scope
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: bash scripts/ci/scope.sh "$EVENT_NAME" "$BASE_SHA" | tee -a "$GITHUB_OUTPUT"
+
+      - name: Smoke-test the production compose stack
+        if: steps.scope.outputs.code != 'false'
+        run: bash scripts/stack-smoke.sh
