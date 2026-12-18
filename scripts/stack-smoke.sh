@@ -83,13 +83,12 @@ dc up -d --wait
 
 expect_status /nginx-health 200
 
+# Same checks as the post-deploy smoke: "/" and /api/v1/health.
+SMOKE_ATTEMPTS=1 bash scripts/smoke.sh "$BASE" || fail "post-deploy smoke checks failed"
+
 expect_status / 200
-grep -q '<div id="root"' "$WORKDIR/body" || fail "/: no <div id=\"root\" in index.html"
 asset=$(grep -oE '/assets/[A-Za-z0-9._-]+\.js' "$WORKDIR/body" | head -n 1 || true)
 [ -n "$asset" ] || fail "/: no /assets/*.js reference in index.html"
-
-expect_status /api/v1/health 200
-grep -q '"status":"ok"' "$WORKDIR/body" || fail "/api/v1/health: unexpected body"
 
 expect_status "$asset" 200
 echo "stack-smoke: OK"

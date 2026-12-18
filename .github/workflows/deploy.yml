@@ -64,6 +64,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
+      - name: Check out the deployed commit (for the smoke script)
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && github.sha || github.event.workflow_run.head_sha }}
+          persist-credentials: false
+
       - name: Deploy over SSH
         id: ssh
         shell: bash
@@ -107,6 +113,19 @@ jobs:
             *) echo "::error::deploy failed (SSH exit code $status)" ;;
           esac
           exit "$status"
+
+      # Runs only if the SSH step succeeded (default `success()`), so it never
+      # masks the SSH exit code.
+      - name: Smoke-test production
+        shell: bash
+        env:
+          PRODUCTION_URL: ${{ vars.PRODUCTION_URL }}
+        run: |
+          if [[ -z "$PRODUCTION_URL" ]]; then
+            echo '::error::PRODUCTION_URL is not set (Settings > Environments > production > Variables)'
+            exit 1
+          fi
+          bash scripts/smoke.sh "$PRODUCTION_URL"
 
       - name: Remove deploy key
         if: always()
