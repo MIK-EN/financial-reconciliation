@@ -478,6 +478,9 @@ async function signUp(page: Page): Promise<void> {
   expect(registered.status()).toBe(201);
   // The onboarding run restores the flow screen on "/": the brand link of the account page leads home.
   await page.goto("/account");
+  // Click only once the cabinet is drawn: while "Загружаем…" shows, the brand link is a plain
+  // link, and a full reload of "/" lands on the restored onboarding result instead of home.
+  await expect(page.getByRole("heading", { name: "Мои статьи" })).toBeVisible();
   await page.getByRole("link", { name: /English for Developers/ }).click();
   await expect(page.getByRole("heading", { name: /Читайте документацию/ })).toBeVisible();
 }
