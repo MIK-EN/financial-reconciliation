@@ -1,0 +1,70 @@
+"""Queue a letter in the caller's transaction, within the daily capacity."""
+
+from datetime import datetime, timedelta
+from uuid import UUID, uuid4
+
+from cryptography.fernet import Fernet
+from sqlalchemy import update
+from sqlalchemy.orm import Session
+
+from english_for_developers.accounts.throttle import consume
+from english_for_developers.email_settings import EmailSettings
+from english_for_developers.storage.email_models import EmailOutbox
+
+# Sign-up letters cannot use the last fifth of the day: password reset must work.
+RESERVED_KINDS = frozenset({"reset_link", "password_changed"})
+UNRESERVED_PERCENT = 80
+
+
+def encrypt_secret(settings: EmailSettings, secret: str) -> bytes:
+    return Fernet(settings.outbox_key).encrypt(secret.encode())
+
+
+def decrypt_secret(settings: EmailSettings, payload: bytes) -> str:
+    return Fernet(settings.outbox_key).decrypt(payload).decode()
+
+
+def enqueue(
+    session: Session,
+    settings: EmailSettings,
+    *,
+    kind: str,
+    to_email: str,
+    secret: str | None,
+    ref_id: UUID | None,
+    expires_at: datetime,
+    now: datetime,
+) -> bool:
+    """Reserve one letter of today's capacity and queue it; False when none is left.
+
+    Both happen in the caller's transaction, so a rollback releases the capacity.
+    The counter row stays locked until commit: call this last.
+    """
+    cap = settings.daily_cap
+    limit = cap if kind in RESERVED_KINDS else cap * UNRESERVED_PERCENT // 100
+    if consume(session, "mail_day", "all", limit=limit, window=timedelta(days=1), now=now):
+        return False
+    session.add(
+        EmailOutbox(
+            id=uuid4(),
+            kind=kind,
+            to_email=to_email,
+            payload=None if secret is None else encrypt_secret(settings, secret),
+            ref_id=ref_id,
+            status="queued",
+            next_attempt_at=now,
+            expires_at=expires_at,
+            created_at=now,
+        )
+    )
+    session.flush()
+    return True
+
+
+def cancel(session: Session, ref_id: UUID) -> None:
+    """Drop the unsent letters of a replaced code or link and erase their secrets."""
+    session.execute(
+        update(EmailOutbox)
+        .where(EmailOutbox.ref_id == ref_id, EmailOutbox.status.in_(("queued", "sending")))
+        .values(status="cancelled", payload=None, locked_until=None)
+    )

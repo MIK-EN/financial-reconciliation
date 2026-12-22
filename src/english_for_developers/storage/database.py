@@ -10,5 +10,6 @@ def make_session_factory(database_url: str) -> sessionmaker[Session]:
     url = make_url(database_url)
     if url.drivername != "postgresql+psycopg":
         raise ValueError("database_url must use the synchronous postgresql+psycopg driver")
-    engine = create_engine(database_url, pool_pre_ping=True)
+    # Statement parameters carry addresses and hashes: keep them out of error texts.
+    engine = create_engine(database_url, pool_pre_ping=True, hide_parameters=True)
     return sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
