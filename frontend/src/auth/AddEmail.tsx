@@ -6,51 +6,28 @@ import { confirmAddingEmail, startAddingEmail } from "./api";
 import { CODE_LENGTH, CodeInput } from "./CodeInput";
 import { EmailField, looksLikeEmail } from "./EmailField";
 import { authErrorMessage } from "./errors";
+import { rememberSent, sentAddress } from "./sentAddress";
 import { useRefocus } from "./useRefocus";
 import "./auth.css";
-
-// The letter outlives a reload or a visit to another cabinet page: so must the code step.
-const SENT = "eds-add-email";
-const CODE_LIFETIME = 15 * 60 * 1000;
-
-function sentAddress(): string | null {
-  try {
-    const value = JSON.parse(window.sessionStorage.getItem(SENT) ?? "null") as {
-      email: string;
-      until: number;
-    } | null;
-    return value !== null && value.until > Date.now() ? value.email : null;
-  } catch {
-    return null;
-  }
-}
-
-function rememberSent(email: string | null) {
-  try {
-    if (email === null) window.sessionStorage.removeItem(SENT);
-    else {
-      const value = { email, until: Date.now() + CODE_LIFETIME };
-      window.sessionStorage.setItem(SENT, JSON.stringify(value));
-    }
-  } catch {
-    // Storage is blocked: the address has to be typed again after a reload.
-  }
-}
 
 /** The cabinet's soft request to an account that cannot recover its password. */
 export function AddEmail({
   csrfToken,
+  session,
   onAdded,
   onExpired,
 }: {
   csrfToken: string;
+  /** Differs for every sign-in of every account. */
+  session: string;
   onAdded: (email: string) => void;
   onExpired: () => void;
 }) {
-  const [sentTo, setSentTo] = useState(sentAddress);
+  const [sentTo, setSentTo] = useState(() => sentAddress(session));
   const [step, setStep] = useState<"offer" | "email" | "code">(sentTo === null ? "offer" : "code");
   const [email, setEmail] = useState(sentTo ?? "");
   const [wrong, setWrong] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
   const codeInput = useRef<HTMLInputElement>(null);
   const { form, fail } = useRefocus();
   const [code, setCode] = useState("");
@@ -63,7 +40,7 @@ export function AddEmail({
   }, [step, busy]);
 
   function sent(address: string | null) {
-    rememberSent(address);
+    rememberSent(session, address);
     setSentTo(address);
   }
 
@@ -71,6 +48,7 @@ export function AddEmail({
     setBusy(true);
     setError(null);
     setWrong(false);
+    setNotice(null);
     try {
       await action();
     } catch (caught) {
@@ -78,6 +56,7 @@ export function AddEmail({
       if (code === "authentication_required") return onExpired();
       // The cooldown of the same address: the letter already sent still works.
       if (code === "rate_limited" && step === "email" && email.trim() === sentTo) {
+        setNotice("Новое письмо пока не отправлено: введите код из предыдущего или повторите позже.");
         setStep("code");
         return;
       }
@@ -172,6 +151,11 @@ export function AddEmail({
             <p className="message message-error body-6" role="alert">
               <WarningCircle />
               {error}
+            </p>
+          )}
+          {notice === null ? null : (
+            <p className="body-6 muted" role="status">
+              {notice}
             </p>
           )}
           <div className="actions">

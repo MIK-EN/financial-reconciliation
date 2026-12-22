@@ -171,6 +171,19 @@ test("a username account adds an email in the cabinet", async ({ page, browser }
   await openSignIn(page);
   await signIn(page, username, PASSWORD);
 
+  // An address left unconfirmed must not greet the next account of this tab.
+  await page.getByRole("button", { name: "Добавить почту" }).click();
+  await page.getByLabel("Email", { exact: true }).fill(address("left"));
+  await page.getByRole("button", { name: "Получить код" }).click();
+  await expect(page.getByLabel("Код из письма")).toBeVisible();
+  await signOut(page);
+  const second = `${username}2`;
+  await oldAccount(browser, second);
+  await openSignIn(page);
+  await signIn(page, second, PASSWORD);
+  await expect(page.getByRole("button", { name: "Добавить почту" })).toBeVisible();
+  await expect(page.getByLabel("Код из письма")).toHaveCount(0);
+
   await page.getByRole("button", { name: "Добавить почту" }).click();
   await page.getByLabel("Email", { exact: true }).fill(email);
   await page.getByRole("button", { name: "Получить код" }).click();

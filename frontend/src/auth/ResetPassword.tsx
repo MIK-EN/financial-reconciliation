@@ -1,4 +1,4 @@
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useState } from "react";
 
 import { ApiRequestError, getContext } from "../api";
 import { FlowShell } from "../components/FlowShell";
@@ -24,9 +24,6 @@ export function ResetPassword({ token }: { token: string | null }) {
   const [done, setDone] = useState(false);
   const [signedInAs, setSignedInAs] = useState<string | null>(null);
 
-  // A sign-up left unfinished must not come back over the sign-in that follows.
-  useEffect(() => dismissSignUp(), []);
-
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const invalid = passwordError(password);
@@ -39,6 +36,8 @@ export function ResetPassword({ token }: { token: string | null }) {
     setError(null);
     try {
       await resetPassword(token, password);
+      // A sign-up left unfinished must not come back over the sign-in that follows.
+      dismissSignUp();
       setPassword("");
       // Another account may still be signed in here; the reset did not end it.
       const account = await getContext()

@@ -112,6 +112,7 @@ export function AccountDashboard({
         {emailAuthEnabled && account.email === null && (
           <AddEmail
             csrfToken={account.csrf_token}
+            session={`${account.user_id}/${account.expires_at}`}
             onAdded={onEmailAdded}
             onExpired={onExpired}
           />
