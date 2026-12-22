@@ -92,10 +92,42 @@ def claim_run(
             raise ApiError(410, "run_expired", "Onboarding run has expired")
         if run.status != "completed" or run.revision != expected_revision:
             raise ApiError(409, "claim_conflict", "Result cannot be saved")
-        run.user_id, run.claimed_at = user.id, now
-        run.revision += 1
-        user.current_run_id = run.id
-        guest.revoked_at = now
-        record_claimed_steps(db, user.id, run.id)
+        _attach(db, user, guest, run, now)
         result = _completed_run(db, run)
     return result
+
+
+def _attach(
+    db: Session, user: User, guest: BrowserSession, run: OnboardingRun, now: datetime
+) -> None:
+    run.user_id, run.claimed_at = user.id, now
+    run.revision += 1
+    user.current_run_id = run.id
+    guest.revoked_at = now
+    record_claimed_steps(db, user.id, run.id)
+
+
+def attach_completed_run(
+    db: Session, user: User, guest: BrowserSession, run_id: UUID, now: datetime
+) -> bool:
+    """Give a new account the guest's finished result inside the caller's transaction.
+
+    The caller holds the guest session and user rows. A run that expired, was
+    taken or belongs to another browser is skipped, not an error.
+    """
+    run = db.scalar(
+        select(OnboardingRun)
+        .where(OnboardingRun.id == run_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if (
+        run is None
+        or run.anonymous_session_id != guest.id
+        or run.user_id is not None
+        or run.status != "completed"
+        or run.expires_at <= now
+    ):
+        return False
+    _attach(db, user, guest, run, now)
+    return True
