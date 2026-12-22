@@ -33,7 +33,9 @@ dc() { docker compose --env-file .env.production -f deploy/compose.production.ya
 export BACKEND_IMAGE=ghcr.io/mik-en/efd-backend:$(cat .deployed-sha) PROXY_IMAGE=ghcr.io/mik-en/efd-proxy:$(cat .deployed-sha)
 ```
 
-Новые значения из `.env.production` подхватывает только `dc up -d`, не `dc restart`.
+Здесь `dc` — VPS-вариант с двумя compose-файлами (раздел «Публичное размещение на VPS»), не локальный; `export` повторяйте перед каждой операцией: после выпуска SHA меняется. Новые значения из `.env.production` подхватывает только `dc up -d`, не `dc restart`.
+
+**Только первый выпуск с `mailer`:** если он откатился, выпуск выполнял ещё старый `vps-deploy.sh`, и `mailer` остаётся работать. Уберите его: `export` образов, затем `dc up -d --remove-orphans`.
 
 **Порядок включения:** миграция `0009` → выпуск с флагом `false` → DNS → настройки почты (`dc up -d mailer`) → `EMAIL_AUTH_ENABLED=true`, `dc up -d backend mailer`.
 
