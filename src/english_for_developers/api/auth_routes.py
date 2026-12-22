@@ -178,8 +178,11 @@ def create_account(
     db: Session = Depends(get_db),  # noqa: B008
     now: datetime = Depends(get_now),  # noqa: B008
     settings: Settings = Depends(get_settings),  # noqa: B008
+    mail: EmailSettings = Depends(get_email_settings),  # noqa: B008
 ) -> AccountContext:
     require_allowed_origin(origin, settings.expected_origin)
+    if mail.enabled:  # New accounts are confirmed by email.
+        raise ApiError(404, "registration_closed", "Sign up with an email address")
     context, token = register(
         db,
         body.username,

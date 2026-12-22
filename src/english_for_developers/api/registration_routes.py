@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, Header, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
-from english_for_developers.accounts import registration
+from english_for_developers.accounts import registration, registration_confirm
 from english_for_developers.accounts.pending import CODE_TTL, RESEND_COOLDOWN
 from english_for_developers.accounts.sessions import session_cookie_options
 from english_for_developers.api.auth import require_allowed_origin
@@ -114,7 +114,7 @@ def confirm_registration(
     csrf_token: str | None = Header(default=None, alias="X-CSRF-Token"),
     db: Session = Depends(get_db),  # noqa: B008
 ) -> AccountContext:
-    context, token = registration.confirm(
+    context, token = registration_confirm.confirm(
         db,
         mail,
         code=body.code,

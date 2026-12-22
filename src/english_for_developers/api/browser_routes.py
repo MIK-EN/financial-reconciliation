@@ -21,7 +21,12 @@ from english_for_developers.api.auth import (
     require_allowed_origin,
     require_matching_csrf,
 )
-from english_for_developers.api.dependencies import get_db, get_now, get_settings
+from english_for_developers.api.dependencies import (
+    get_db,
+    get_email_settings,
+    get_now,
+    get_settings,
+)
 from english_for_developers.api.errors import ApiError
 from english_for_developers.api.schemas import (
     AccountContext,
@@ -36,6 +41,7 @@ from english_for_developers.api.schemas import (
     SegmentResponse,
     SelectionRequest,
 )
+from english_for_developers.email_settings import EmailSettings
 from english_for_developers.onboarding.service import (
     ActiveRun,
     CompletedRun,
@@ -176,13 +182,14 @@ def get_context(
     db: Session = Depends(get_db),  # noqa: B008
     now: datetime = Depends(get_now),  # noqa: B008
     settings: Settings = Depends(get_settings),  # noqa: B008
+    mail: EmailSettings = Depends(get_email_settings),  # noqa: B008
 ) -> BrowserContextResponse:
     response.headers["Cache-Control"] = "no-store"
     guest_token = request.cookies.get(settings.session_cookie_name)
     session = _active_session(
         db, guest_token if guest_token and guest_token.isascii() else None, now
     )
-    context = BrowserContextResponse()
+    context = BrowserContextResponse(email_auth_enabled=mail.enabled)
     if session is not None:
         run = db.scalar(
             select(OnboardingRun).where(OnboardingRun.anonymous_session_id == session.id)
@@ -207,6 +214,7 @@ def get_context(
         context.account = AccountContext(
             user_id=user.id,
             username=user.username,
+            email=user.email,
             csrf_token=auth.csrf_secret,
             current_run_id=user.current_run_id,
             expires_at=auth.expires_at,

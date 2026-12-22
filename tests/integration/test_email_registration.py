@@ -7,7 +7,7 @@ import pytest
 from sqlalchemy import Engine, select, text
 from sqlalchemy.orm import Session
 
-from english_for_developers.accounts import registration as service
+from english_for_developers.accounts import registration_confirm as service
 from english_for_developers.accounts.passwords import verify_password
 from english_for_developers.storage.email_models import PendingRegistration
 from english_for_developers.storage.models import OnboardingRun, User

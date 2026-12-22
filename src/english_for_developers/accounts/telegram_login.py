@@ -187,6 +187,7 @@ def telegram_sign_in(
             context = AccountContext(
                 user_id=user.id,
                 username=user.username,
+                email=user.email,
                 csrf_token=auth.csrf_secret,
                 current_run_id=user.current_run_id,
                 expires_at=auth.expires_at,
