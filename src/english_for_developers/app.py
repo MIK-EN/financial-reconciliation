@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.exc import DBAPIError
 
 from english_for_developers.accounts.passwords import HashingBusy
+from english_for_developers.api.account_email_routes import router as account_email_router
 from english_for_developers.api.account_routes import router as account_router
 from english_for_developers.api.auth_routes import router as auth_router
 from english_for_developers.api.browser_routes import router as browser_router
@@ -188,6 +189,7 @@ def create_app() -> FastAPI:
         return response
 
     app.include_router(account_router)
+    app.include_router(account_email_router)
     app.include_router(auth_router)
     app.include_router(registration_router)
     app.include_router(password_router)

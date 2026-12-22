@@ -21,6 +21,7 @@ from english_for_developers.accounts.mail_limits import (
     too_many,
 )
 from english_for_developers.accounts.passwords import hash_password
+from english_for_developers.accounts.security_events import add_event, name_hash
 from english_for_developers.accounts.throttle import consume, reset
 from english_for_developers.api.errors import ApiError
 from english_for_developers.email_settings import EmailSettings
@@ -69,9 +70,12 @@ def forgot(db: Session, settings: EmailSettings, *, email: str, client_host: str
     token = secrets.token_urlsafe(32)
     with db.begin():
         _count_request(db, settings, email, client_host, datetime.now(UTC))
-        # The user lock serializes parallel requests for one account.
+        # Parallel requests for one address already queue on its `reset_to` row.
+        # The user lock keeps the reset's order, users then password_resets.
         user = db.scalar(select(User).where(User.email == email).with_for_update())
         now = datetime.now(UTC)
+        meta = name_hash(settings.auth_pepper, email)
+        add_event(db, "auth.reset.requested", None if user is None else user.id, meta)
         if user is None:
             encrypt_secret(settings, token)  # The same work as for a real address.
             return
@@ -180,6 +184,7 @@ def _apply(
             or link.expires_at <= now
         ):
             raise _invalid()
+        add_event(db, "auth.reset.completed", user.id)
         link.used_at = now
         user.password_hash = password_hash
         for row in sessions:

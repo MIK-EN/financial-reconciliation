@@ -23,6 +23,7 @@ from english_for_developers.accounts.pending import (
     MAX_CODE_ATTEMPTS,
     RESEND_COOLDOWN,
 )
+from english_for_developers.accounts.security_events import add_event, name_hash, record_failure
 from english_for_developers.accounts.sessions import (
     hash_session_token,
     issue_csrf_secret,
@@ -177,6 +178,7 @@ def start(
             created_at=now,
         )
         db.add(pending)
+        add_event(db, "auth.register.started", meta=name_hash(settings.auth_pepper, email))
         _issue_code(db, settings, pending, now)
 
 
@@ -236,6 +238,7 @@ def confirm(
         raise _expired()
     matches = secrets.compare_digest(_code_hmac(settings, claimed.id, code), claimed.code_hmac)
     if claimed.inert or not matches:
+        record_failure(db, "auth.register.failed")
         raise _expired() if claimed.attempts >= MAX_CODE_ATTEMPTS else _invalid()
 
     token = issue_session_token()
@@ -277,6 +280,7 @@ def confirm(
         record_event(db, user.id, "login", auth.id, now)
         cancel(db, pending.id)
         db.delete(pending)
+        add_event(db, "auth.register.confirmed", user.id)
         context = AccountContext(
             user_id=user.id,
             username=None,
