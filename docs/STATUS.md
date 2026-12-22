@@ -22,7 +22,7 @@
 
 ## Открыто
 
-**Регистрация по почте** (`Tasks/2026-12-18-email-auth/spec.md`): спека повторно проверена 2026-12-22; T1a (миграция `0009`, модели) — в локальной ветке `feat/email-auth-T1a`, T1b (настройки, нормализация email, HMAC, throttle) — в `feat/email-auth-T1b` поверх неё; T2 (очередь писем и отправитель `cli mail run`, Mailpit в CI) — в `feat/email-auth-T2b`, где лежит весь стек. Ничего не слито, CI не запускался. Следующий шаг — T3a. Локальная основа готова (Mailpit в `compose.yaml` и `dev.sh`). Проверка почты с VPS (T0) и выпуск перенесены в этап R.
+**Регистрация по почте** (`Tasks/2026-12-18-email-auth/spec.md`): спека повторно проверена 2026-12-22; T1a (миграция `0009`, модели) — в локальной ветке `feat/email-auth-T1a`, T1b (настройки, нормализация email, HMAC, throttle) — в `feat/email-auth-T1b` поверх неё; T2 (очередь писем и отправитель `cli mail run`, Mailpit в CI) — в `feat/email-auth-T2b`; T3 (register/start, resend, confirm) — в `feat/email-auth-T3a` поверх всего стека. Ничего не слито, CI не запускался. Старый `/auth/register` при включённом флаге пока открыт: закрыть в T7 вместе с фронтом. Следующий шаг — T4. Локальная основа готова (Mailpit в `compose.yaml` и `dev.sh`). Проверка почты с VPS (T0) и выпуск перенесены в этап R.
 
 **Деплоить некуда (2026-12-22):** от прежнего VPS отказались, workflow `Deploy` и `Refresh Telegram signing keys` отключены вручную (`gh workflow disable`). Сайт на `engfordevelopers.ru` этим репозиторием не обновляется. Когда появится сервер: обновить секреты `DEPLOY_*`, задать `PRODUCTION_URL`, выполнить `gh workflow enable "Deploy"` и `gh workflow enable "Refresh Telegram signing keys"`.
 

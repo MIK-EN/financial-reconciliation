@@ -8,12 +8,17 @@ from fastapi import Depends, HTTPException
 from sqlalchemy.orm import Session, sessionmaker
 
 from english_for_developers.accounts.telegram import TelegramTokenVerifier, make_jwks_resolver
+from english_for_developers.email_settings import EmailSettings
 from english_for_developers.settings import Settings
 from english_for_developers.storage.database import make_session_factory
 
 
 def get_settings() -> Settings:
     return Settings.from_env()
+
+
+def get_email_settings() -> EmailSettings:
+    return EmailSettings.from_env()
 
 
 def get_now() -> datetime:
