@@ -4,8 +4,10 @@ import re
 
 MAX_ADDRESS_LENGTH = 254
 MAX_LOCAL_LENGTH = 64
-# Printable ASCII without spaces, quotes, backslash, ",;<>()" and a second "@".
-_LOCAL = re.compile(r"[!#-&*+\-./0-9:=?A-Z\[\]^_a-z{|}~]+")
+# Dot-separated RFC 5322 atoms without quotes: anything else can change the
+# meaning of a mail header (":" and "[" select a different recipient).
+_ATOM = r"[a-z0-9!#$%&*+\-/=?^_{|}~]+"
+_LOCAL = re.compile(rf"{_ATOM}(?:\.{_ATOM})*")
 _LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
 
 
@@ -23,6 +25,8 @@ def normalize_email(raw: str) -> str:
             separator
             and len(local) <= MAX_LOCAL_LENGTH
             and _LOCAL.fullmatch(local)
+            # "=?" opens a MIME encoded word: the header would name another address.
+            and "=?" not in local
             and len(labels) > 1
             and all(_LABEL.fullmatch(label) for label in labels)
             and not labels[-1].isdigit()
