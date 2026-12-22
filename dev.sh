@@ -12,9 +12,16 @@ FRONTEND_URL="http://127.0.0.1:5173"
 [ -f .env ] || { echo "→ .env не найден, копирую из .env.example"; cp .env.example .env; }
 set -a; . ./.env; set +a
 
-echo "→ PostgreSQL (docker compose)"
+echo "→ PostgreSQL и ловушка писем (docker compose)"
 docker info >/dev/null 2>&1 || { echo "Docker не запущен. Откройте Docker Desktop и повторите."; exit 1; }
-docker compose up -d --wait postgres
+docker compose up -d --wait postgres mailpit
+echo "→ Письма: http://127.0.0.1:8025"
+
+# Локальная почта: значения из .env важнее этих.
+export SMTP_HOST="${SMTP_HOST:-127.0.0.1}" SMTP_PORT="${SMTP_PORT:-1025}" SMTP_TLS="${SMTP_TLS:-none}"
+export MAIL_FROM="${MAIL_FROM:-no-reply@localhost.test}" MAIL_DAILY_CAP="${MAIL_DAILY_CAP:-200}"
+export PUBLIC_BASE_URL="${PUBLIC_BASE_URL:-http://127.0.0.1:5173}"
+export EMAIL_AUTH_ENABLED="${EMAIL_AUTH_ENABLED:-true}"
 
 echo "→ Зависимости"
 uv sync --locked
