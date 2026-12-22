@@ -131,7 +131,7 @@ export function login(
   return requestJson("/api/v1/auth/login", parseAccountContext, {
     method: "POST",
     headers: mutationHeaders(csrfToken),
-    body: JSON.stringify(credentials),
+    body: JSON.stringify({ identifier: credentials.username, password: credentials.password }),
   });
 }
 

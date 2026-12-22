@@ -20,11 +20,10 @@ import { FlowShell, LoadingScreen } from "./components/FlowShell";
 import { Landing } from "./components/Landing";
 import { ResultScreen } from "./components/ResultScreen";
 import { TextStep } from "./components/TextStep";
-import {
-  AccountForm,
-  type AccountMode,
-  type TelegramOption,
-} from "./components/AccountForm";
+import type { AccountMode, TelegramOption } from "./components/AccountForm";
+import { AccountPanel } from "./auth/AccountPanel";
+import { useEmailAuth } from "./auth/useEmailAuth";
+import { authErrorMessage } from "./auth/errors";
 import { clearDraft } from "./draft";
 import type { Extracted } from "./reader/api";
 import { ContinueLine } from "./reader/ContinueLine";
@@ -118,6 +117,7 @@ export function App() {
   const [focusHome, setFocusHome] = useState(false);
   const [telegram, setTelegram] = useState<TelegramState>({ status: "off" });
   const [telegramAttempt, setTelegramAttempt] = useState(0);
+  const emailAuth = useEmailAuth();
   const hasRun = run !== null;
   const sessionRequest = useRef<Promise<string> | null>(null);
 
@@ -186,6 +186,10 @@ export function App() {
         if (window.location.pathname === "/account") {
           setScreen("account");
           if (context.account === null) setAccountMode("login");
+        }
+        // A reload between the letter and the code returns to the code.
+        if (emailAuth.restore(context) !== null) {
+          setAccountMode("login");
         }
         const runId =
           context.anonymous_run_id ?? context.account?.current_run_id ?? null;
@@ -421,6 +425,23 @@ export function App() {
     }
   }
 
+  async function handleRegistered(registered: AccountContext) {
+    setAccount(registered);
+    // The server ends the guest session only when its result moved to the account.
+    if (registered.current_run_id !== null) setGuestCsrfToken(null);
+    if (readerSignIn) setReaderSignIn(false);
+    else openAccount();
+    const runId = run?.id ?? registered.current_run_id;
+    if (runId !== null && runId !== undefined) {
+      try {
+        const restored = await getRun(runId);
+        setRun((current) => keepNewestRun(current, restored));
+      } catch (caught) {
+        setError(errorMessage(caught));
+      }
+    }
+  }
+
   async function handleLogin(username: string, password: string) {
     setBusy(true);
     setAccountError(null);
@@ -436,7 +457,11 @@ export function App() {
         setRun((current) => keepNewestRun(current, restored));
       }
     } catch (caught) {
-      setAccountError(errorMessage(caught));
+      setAccountError(
+        caught instanceof ApiRequestError && caught.status === 429
+          ? authErrorMessage(caught)
+          : errorMessage(caught),
+      );
     } finally {
       setBusy(false);
     }
@@ -499,6 +524,18 @@ export function App() {
       : telegram.status === "ready"
         ? { status: "ready", onClick: handleTelegramClick }
         : { status: telegram.status };
+
+  const registration = emailAuth.enabled || emailAuth.pending !== null
+    ? {
+        enabled: emailAuth.enabled,
+        runId: run?.status === "completed" && !run.saved_to_account ? run.id : null,
+        pending: emailAuth.pending,
+        getCsrfToken: ensureGuestCsrf,
+        onPending: emailAuth.setPending,
+        onDismiss: emailAuth.dismiss,
+        onRegistered: (registered: AccountContext) => void handleRegistered(registered),
+      }
+    : null;
 
   async function handleLogout() {
     if (account === null) return;
@@ -565,7 +602,8 @@ export function App() {
   ) {
     return (
       <FlowShell busy={busy} onHome={handleHome}>
-        <AccountForm
+        <AccountPanel
+          registration={registration}
           mode="login"
           busy={busy}
           error={accountError}
@@ -630,7 +668,8 @@ export function App() {
   // An ended session keeps the article open: the sign-in dialog opens over it (DR11).
   const readerDialog = readerSignIn ? (
     <SignInDialog busy={busy} onCancel={() => setReaderSignIn(false)}>
-      <AccountForm
+      <AccountPanel
+          registration={registration}
         mode="login"
         busy={busy}
         error={accountError}
@@ -754,7 +793,8 @@ export function App() {
       accountOfferDismissed={accountOfferDismissed}
       accountForm={
         accountMode === null ? null : (
-          <AccountForm
+          <AccountPanel
+          registration={registration}
             key={accountMode}
             mode={accountMode}
             busy={busy}

@@ -47,6 +47,8 @@ class PendingRegistrationState(BaseModel):
 
     expires_at: datetime
     resend_at: datetime
+    # Seconds, so that the countdown does not depend on the client's clock.
+    resend_after: int
 
 
 class BrowserContextResponse(BaseModel):

@@ -1,6 +1,7 @@
 """Lifetime of an unconfirmed registration, shared by the routes and the context."""
 
 from datetime import datetime, timedelta
+from math import ceil
 from uuid import UUID
 
 from sqlalchemy import select
@@ -26,6 +27,9 @@ def pending_state(
     )
     if row is None:
         return None
+    resend_at = row.last_sent_at + RESEND_COOLDOWN
     return PendingRegistrationState(
-        expires_at=row.expires_at, resend_at=row.last_sent_at + RESEND_COOLDOWN
+        expires_at=row.expires_at,
+        resend_at=resend_at,
+        resend_after=max(0, ceil((resend_at - now).total_seconds())),
     )

@@ -99,7 +99,7 @@ export function AccountDashboard({
       <div className="account-dashboard">
         {view === null && <>
         <p className="caption-3 muted">
-          Ваш английский · {account.username ?? "Telegram"}
+          Ваш английский · {account.username ?? account.email ?? "Telegram"}
         </p>
         <h1 className="heading-3">Личный кабинет</h1>
         <p className="body-6 muted">Немного практики каждый день.</p>

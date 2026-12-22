@@ -1,17 +1,24 @@
 """What the frontend learns from the context, and the closed username sign-up."""
 
 from datetime import UTC, datetime
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
+from cryptography.hazmat.primitives.asymmetric import rsa
+from fastapi.testclient import TestClient
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
 from english_for_developers.accounts.passwords import hash_password
 from english_for_developers.storage.models import User
 from tests.integration import email_auth as auth
+from tests.integration import test_telegram_signin as telegram
 
 EMAIL = "reader@example.test"
+telegram_client = telegram.telegram_client
+known_user_id = telegram.known_user_id
+private_key = telegram.private_key
+registration_client = telegram.registration_client
 
 
 @pytest.fixture(autouse=True)
@@ -59,3 +66,23 @@ def test_username_sign_up_is_closed_while_email_sign_up_is_on() -> None:
     body = {"username": "newcomer", "password": auth.PASSWORD, "run_id": str(uuid4())}
     response = client.post("/api/v1/auth/register", headers=headers, json=body)
     assert (response.status_code, response.json()["code"]) == (404, "registration_closed")
+
+
+def test_a_telegram_sign_in_returns_the_email(
+    telegram_client: TestClient,
+    known_user_id: UUID,
+    private_key: rsa.RSAPrivateKey,
+    test_engine: Engine,
+) -> None:
+    with Session(test_engine) as db, db.begin():
+        user = db.get(User, known_user_id)
+        assert user is not None
+        user.email, user.email_verified_at = EMAIL, datetime.now(UTC)
+    headers = telegram.registration.flow._mutation_headers(telegram_client)
+    nonce = telegram._issue_nonce(telegram_client, headers)
+    response = telegram_client.post(
+        telegram.SIGNIN_PATH,
+        headers=headers,
+        json={"id_token": telegram._sign_token(private_key, nonce)},
+    )
+    assert response.json()["email"] == EMAIL
