@@ -1,5 +1,6 @@
 """FastAPI application factory for the English onboarding service."""
 
+import logging
 from collections.abc import Awaitable, Callable
 from time import perf_counter
 from uuid import uuid4
@@ -18,6 +19,7 @@ from english_for_developers.api.reader_routes import router as reader_router
 from english_for_developers.api.request_logging import configure_request_logging, log_request
 from english_for_developers.api.textbook_routes import router as textbook_router
 from english_for_developers.api.trainer_routes import router as trainer_router
+from english_for_developers.email_settings import EmailSettings
 from english_for_developers.reader.text import MAX_TEXT_BYTES
 
 MAX_JSON_BODY_BYTES = 16 * 1024
@@ -62,6 +64,11 @@ def _requires_no_store(request: Request) -> bool:
 def create_app() -> FastAPI:
     """Create the HTTP application with its route dependencies."""
     configure_request_logging()
+    # Fail at startup, not on the first letter.
+    if not EmailSettings.from_env().auth_pepper:
+        logging.getLogger("english_for_developers.auth").warning(
+            "AUTH_PEPPER is not set: per-account sign-in limits are off"
+        )
     app = FastAPI(title="English for Developers")
 
     @app.middleware("http")

@@ -22,6 +22,9 @@ export SMTP_HOST="${SMTP_HOST:-127.0.0.1}" SMTP_PORT="${SMTP_PORT:-1025}" SMTP_T
 export MAIL_FROM="${MAIL_FROM:-no-reply@localhost.test}" MAIL_DAILY_CAP="${MAIL_DAILY_CAP:-200}"
 export PUBLIC_BASE_URL="${PUBLIC_BASE_URL:-http://127.0.0.1:5173}"
 export EMAIL_AUTH_ENABLED="${EMAIL_AUTH_ENABLED:-true}"
+# Только для локальной разработки: на сервере значения свои, по умолчанию их нет.
+export AUTH_PEPPER="${AUTH_PEPPER:-local-development-only-pepper-not-a-secret}"
+export OUTBOX_KEY="${OUTBOX_KEY:-bG9jYWwtZGV2ZWxvcG1lbnQtb25seS1vdXRib3gtayE=}"
 
 echo "→ Зависимости"
 uv sync --locked
