@@ -62,7 +62,10 @@ def enqueue(
 
 
 def cancel(session: Session, ref_id: UUID) -> None:
-    """Drop the unsent letters of a replaced code or link and erase their secrets."""
+    """Drop the unsent letters of a replaced code or link and erase their secrets.
+
+    A letter already handed to the server cannot be recalled.
+    """
     session.execute(
         update(EmailOutbox)
         .where(EmailOutbox.ref_id == ref_id, EmailOutbox.status.in_(("queued", "sending")))

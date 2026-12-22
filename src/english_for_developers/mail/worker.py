@@ -5,13 +5,14 @@ letter leaves the lease to expire, and the letter is sent again.
 """
 
 import logging
+import smtplib
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from threading import Event
 from uuid import UUID
 
-from sqlalchemy import and_, or_, select, update
+from sqlalchemy import ColumnElement, and_, or_, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from english_for_developers.email_settings import EmailSettings
@@ -24,11 +25,12 @@ LEASE = timedelta(minutes=2)
 MAX_ATTEMPTS = 6
 BACKOFF = tuple(timedelta(seconds=seconds) for seconds in (10, 30, 60, 120, 240))
 IDLE_SECONDS = 1.0
+DISABLED_SECONDS = 60.0
 ERROR_SECONDS = 5.0
 logger = logging.getLogger("english_for_developers.mail")
 
 Clock = Callable[[], datetime]
-Send = Callable[[EmailSettings, str, str, str], None]
+Send = Callable[[EmailSettings, str, str, str, str], None]
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,24 +47,42 @@ def _now() -> datetime:
     return datetime.now(UTC)
 
 
-def claim(factory: sessionmaker[Session], now: datetime) -> Letter | None:
-    """Take one due letter; expire outdated ones and give up on crash loops."""
-    abandoned = and_(EmailOutbox.status == "sending", EmailOutbox.locked_until <= now)
+def _abandoned(now: datetime) -> ColumnElement[bool]:
+    return and_(EmailOutbox.status == "sending", EmailOutbox.locked_until <= now)
+
+
+def expire(factory: sessionmaker[Session], now: datetime) -> None:
+    """Cancel outdated letters and erase their secrets, skipping rows in use."""
     with factory() as session, session.begin():
-        expired = session.scalars(
-            update(EmailOutbox)
-            .where(or_(EmailOutbox.status == "queued", abandoned), EmailOutbox.expires_at <= now)
-            .values(status="cancelled", payload=None, locked_until=None)
-            .returning(EmailOutbox.id)
+        outdated = session.scalars(
+            select(EmailOutbox.id)
+            .where(
+                or_(EmailOutbox.status == "queued", _abandoned(now)),
+                EmailOutbox.expires_at <= now,
+            )
+            .with_for_update(skip_locked=True)
         ).all()
-        for letter_id in expired:
-            logger.info("mail.expired id=%s", letter_id)
+        if not outdated:
+            return
+        session.execute(
+            update(EmailOutbox)
+            .where(EmailOutbox.id.in_(outdated))
+            .values(status="cancelled", payload=None, locked_until=None)
+        )
+    for letter_id in outdated:
+        logger.info("mail.expired id=%s", letter_id)
+
+
+def claim(factory: sessionmaker[Session], now: datetime) -> Letter | None:
+    """Take one due letter; give up on the ones that keep crashing the sender."""
+    expire(factory, now)
+    with factory() as session, session.begin():
         row = session.scalar(
             select(EmailOutbox)
             .where(
                 or_(
                     and_(EmailOutbox.status == "queued", EmailOutbox.next_attempt_at <= now),
-                    abandoned,
+                    _abandoned(now),
                 ),
                 EmailOutbox.expires_at > now,
             )
@@ -96,6 +116,13 @@ def _finish(factory: sessionmaker[Session], letter: Letter, **values: object) ->
         )
 
 
+def _smtp_code(error: Exception) -> object:
+    """The numeric reply only; refused recipients keep it next to the address."""
+    if isinstance(error, smtplib.SMTPRecipientsRefused):
+        return next((code for code, _text in error.recipients.values()), "-")
+    return getattr(error, "smtp_code", "-")
+
+
 def process_one(
     factory: sessionmaker[Session],
     settings: EmailSettings,
@@ -110,12 +137,12 @@ def process_one(
     try:
         secret = None if letter.payload is None else decrypt_secret(settings, letter.payload)
         subject, body = render(letter.kind, secret, public_base_url=settings.public_base_url)
-        send(settings, letter.to_email, subject, body)
+        send(settings, letter.to_email, subject, body, str(letter.id))
     except Exception as error:
         # The class and SMTP code only: SMTP error texts repeat the address.
         details = (
             f"id={letter.id} kind={letter.kind} error={type(error).__name__} "
-            f"code={getattr(error, 'smtp_code', '-')}"
+            f"code={_smtp_code(error)}"
         )
         if letter.attempts >= MAX_ATTEMPTS:
             _finish(factory, letter, status="dead", payload=None)
@@ -131,14 +158,15 @@ def process_one(
 
 
 def run(factory: sessionmaker[Session], settings: EmailSettings, stop: Event) -> None:
-    """Send until asked to stop; without mail settings only wait."""
+    """Send until asked to stop; without mail settings only expire old secrets."""
     if not settings.smtp_host:
-        logger.warning("mail.disabled SMTP is not configured; the queue is not processed")
-        stop.wait()
-        return
+        logger.warning("mail.disabled SMTP is not configured; nothing will be sent")
     while not stop.is_set():
         try:
-            if not process_one(factory, settings):
+            if not settings.smtp_host:
+                expire(factory, _now())
+                stop.wait(DISABLED_SECONDS)
+            elif not process_one(factory, settings):
                 stop.wait(IDLE_SECONDS)
         except Exception as error:
             logger.error("mail.worker_error error=%s", type(error).__name__)
