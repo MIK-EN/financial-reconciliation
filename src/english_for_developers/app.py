@@ -16,6 +16,7 @@ from english_for_developers.api.auth_routes import router as auth_router
 from english_for_developers.api.browser_routes import router as browser_router
 from english_for_developers.api.errors import ApiError
 from english_for_developers.api.health_routes import router as health_router
+from english_for_developers.api.password_routes import router as password_router
 from english_for_developers.api.reader_routes import router as reader_router
 from english_for_developers.api.registration_routes import router as registration_router
 from english_for_developers.api.request_logging import configure_request_logging, log_request
@@ -58,6 +59,8 @@ def _requires_no_store(request: Request) -> bool:
             "/api/v1/auth/register/start",
             "/api/v1/auth/register/resend",
             "/api/v1/auth/register/confirm",
+            "/api/v1/auth/password/forgot",
+            "/api/v1/auth/password/reset",
             "/api/v1/auth/login",
             "/api/v1/auth/logout",
             "/api/v1/auth/telegram/nonce",
@@ -187,6 +190,7 @@ def create_app() -> FastAPI:
     app.include_router(account_router)
     app.include_router(auth_router)
     app.include_router(registration_router)
+    app.include_router(password_router)
     app.include_router(browser_router)
     app.include_router(health_router)
     app.include_router(trainer_router)
