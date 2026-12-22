@@ -162,7 +162,7 @@
 
 **T8. Фронтенд B** (≈300): «Забыли пароль» и страница сброса (токен читается из `#`, сразу стирается `history.replaceState`), баннер в кабинете «Добавьте почту», форма добавления email. Маршрут `/reset-password` обрабатывается раньше общего маршрутизатора `App.tsx` и до загрузки стороннего Telegram-скрипта. Готово = e2e: полный круг «регистрация → выход → забыл пароль → вход новым паролем» на локальном SMTP-приёмнике; прямое открытие ссылки в чистом браузере, при активной сессии другого аккаунта и после обновления страницы; токен не попадает в запросы кроме тела POST. ✅ PR #80.
 
-**T9. Эксплуатация** (≈250). У `mailer` `stop_grace_period` 60 с: отправка письма может идти до 45 с. nginx: зона `email_zone` (5/мин, burst) для `register/start`, `resend`, `forgot`, `account/email/*`, остальные под `auth_zone` (точные `location`, остальное идёт через общий `/api/`); сервис `mailer` в compose (prod и vps); секреты; независимая проверка возраста очереди скриптом по cron (`scripts/vps-job.sh`, пишет в `efd-jobs.log`; канал оповещения — открытый вопрос 4, остановленный воркер своих логов не пишет); расширить `cleanup` (истёкшие pending/reset/throttle, отправленные письма старше 7 суток, события старше 90); runbook: DNS SPF/DKIM/DMARC, ротация `AUTH_PEPPER`, «письма не доходят», «очередь растёт», дневной лимит; логи `auth.*` и запросы для дашборда. Готово (локально, на production-compose) = `scripts/stack-smoke.sh` зелёный при выключенном флаге и без настроек SMTP, `cleanup completed` печатает новые счётчики, `backup` не содержит открытых секретов из очереди (проверено на дампе), откат флагом проверен на локальном email-аккаунте с активной ссылкой и письмом в очереди (на production-compose письма не уходят в Mailpit из-за правила loopback, поэтому аккаунт, ссылку и очередь подготовить напрямую в тестовой БД). ✅ ветка `feat/email-auth-T9`.
+**T9. Эксплуатация** (≈250). У `mailer` `stop_grace_period` 60 с: отправка письма может идти до 45 с. nginx: зона `email_zone` (5/мин, burst) для `register/start`, `resend`, `forgot`, `account/email/*`, остальные под `auth_zone` (точные `location`, остальное идёт через общий `/api/`); сервис `mailer` в compose (prod и vps); секреты; независимая проверка возраста очереди скриптом по cron (`scripts/vps-job.sh`, пишет в `efd-jobs.log`; канал оповещения — открытый вопрос 4, остановленный воркер своих логов не пишет); расширить `cleanup` (истёкшие pending/reset/throttle, отправленные письма старше 7 суток, события старше 90); runbook: DNS SPF/DKIM/DMARC, ротация `AUTH_PEPPER`, «письма не доходят», «очередь растёт», дневной лимит; логи `auth.*` и запросы для дашборда. Готово (локально, на production-compose) = `scripts/stack-smoke.sh` зелёный при выключенном флаге и без настроек SMTP, `cleanup completed` печатает новые счётчики, `backup` не содержит открытых секретов из очереди (проверено на дампе), откат флагом проверен на локальном email-аккаунте с активной ссылкой и письмом в очереди (на production-compose письма не уходят в Mailpit из-за правила loopback, поэтому аккаунт, ссылку и очередь подготовить напрямую в тестовой БД). ✅ PR #81.
 
 ### Этап R. Выпуск (только когда появится VPS)
 
@@ -231,6 +231,31 @@
 ### Не считается успехом
 
 Зелёный CI без перечисленных поведенческих тестов; «проверено вручную» вместо теста там, где тест возможен; отчёт субагента без собственного прогона команд оркестратором; включённый флаг на production без доставки письма на три ящика.
+
+## Сверка критериев (2026-12-22, `main` 0b1393e)
+
+Прогон: ruff, format, mypy — чисто; `pytest` unit+api 749 passed, 1 skipped; integration 461 passed; `alembic check` — без изменений; typecheck, build; Playwright 230 passed.
+
+| № | Доказательство (`tests/integration/`, `frontend/e2e/`) |
+|---|---|
+| S1 | `test_the_account_appears_only_after_the_code`; e2e `register by email, log out and sign in` |
+| S2 | `test_a_taken_address_looks_like_a_free_one`, `test_start_takes_about_as_long_for_a_taken_address` |
+| S3 | `test_the_fifth_wrong_code_annuls_it`, `test_a_code_expires_and_belongs_to_one_browser`, `test_parallel_guesses_cannot_exceed_five_comparisons` |
+| S4 | `test_resend_replaces_the_code_after_the_cooldown`, `test_one_address_gets_three_letters_an_hour`, `test_a_fifth_of_the_day_is_reserved_for_password_reset` |
+| S5 | `test_parallel_confirms_create_one_account`, `test_two_browsers_confirming_one_address_create_one_account` |
+| S6 | `test_login_limits.py` |
+| S7 | `test_an_unknown_name_and_a_passwordless_account_answer_like_a_wrong_password`, `test_a_telegram_account_with_an_email_gets_a_password` |
+| S8 | `test_an_unknown_address_gets_the_same_answer_and_no_letter`, `test_a_fresh_link_is_not_replaced_but_an_older_one_is`; индекс — `test_email_schema.py` |
+| S9 | `test_password_reset.py`, `test_password_reset_races.py` |
+| S10 | `test_add_email.py` |
+| S11 | `test_mail_worker.py`, `test_mail_outbox.py`; дамп таблиц проверен вручную: кода, токена, пароля и ключей нет |
+| S12 | `test_a_saturated_hasher_answers_busy`; лимит по IP — `test_every_email_route_is_limited_before_the_app`, 429 в `stack-smoke.sh` |
+| S13 | `test_the_flag_stops_new_sign_ups_but_not_issued_codes`, `test_the_flag_stops_new_codes_only`, `scripts/ci/email_rollback_smoke.py` |
+| S14 | `test_logs_carry_no_address_code_or_password`, `test_security_events.py`; лог отправителя — `test_a_failure_is_retried_later_and_logs_no_address_or_secret` |
+| C1–C4 | `email-auth.spec.ts`, `email-reset.spec.ts`; C5 — Vitest не добавлялся |
+| D2, D5 | `test_email_schema.py` (вверх/вниз на пустой и заполненной БД); `runbook.md`, «Вход по почте» |
+
+**Не выполнено или с отклонением:** A.4 — несколько порций больше 600 строк (T1a, T2b, T3, T5, T7b, T8, T9) и в `App.tsx` добавлена логика подключения; A.2 — мутациями подтверждены не все исправления ревью (фронтовые закрыты e2e); B «через nginx-прокси» — через прокси проверяются только лимиты и откат флагом, остальное `TestClient`; пункты D.1, D.3, D.4 (Deploy), D.6 — этап R.
 
 ## Наблюдаемость
 
