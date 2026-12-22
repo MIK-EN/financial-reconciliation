@@ -22,7 +22,7 @@
 
 ## Открыто
 
-**Регистрация по почте** (`Tasks/2026-12-18-email-auth/spec.md`): код не начат. Локальная основа готова (Mailpit в `compose.yaml` и `dev.sh`), следующий шаг — свежая проверка спеки и T1. Проверка почты с VPS (T0) и выпуск перенесены в этап R.
+**Регистрация по почте** (`Tasks/2026-12-18-email-auth/spec.md`): спека повторно проверена 2026-12-22; T1a (миграция `0009`, модели) — в локальной ветке `feat/email-auth-T1a`, не слита; следующий шаг — T1b. Локальная основа готова (Mailpit в `compose.yaml` и `dev.sh`). Проверка почты с VPS (T0) и выпуск перенесены в этап R.
 
 **Деплоить некуда (2026-12-22):** от прежнего VPS отказались, workflow `Deploy` и `Refresh Telegram signing keys` отключены вручную (`gh workflow disable`). Сайт на `engfordevelopers.ru` этим репозиторием не обновляется. Когда появится сервер: обновить секреты `DEPLOY_*`, задать `PRODUCTION_URL`, выполнить `gh workflow enable "Deploy"` и `gh workflow enable "Refresh Telegram signing keys"`.
 
