@@ -36,6 +36,7 @@ class BrowserSessionResponse(BaseModel):
 class AccountContext(BaseModel):
     user_id: UUID
     username: str | None
+    email: str | None = None
     csrf_token: str
     current_run_id: UUID | None
     expires_at: datetime
@@ -55,6 +56,8 @@ class BrowserContextResponse(BaseModel):
     anonymous_run_id: UUID | None = None
     account: AccountContext | None = None
     pending_registration: PendingRegistrationState | None = None
+    # The frontend shows the email forms only when the server accepts them.
+    email_auth_enabled: bool = False
 
 
 class SegmentResponse(BaseModel):

@@ -20,6 +20,7 @@ EMPTY = {
     "account": None,
     "saved_run_ids": [],
     "pending_registration": None,
+    "email_auth_enabled": False,
 }
 
 

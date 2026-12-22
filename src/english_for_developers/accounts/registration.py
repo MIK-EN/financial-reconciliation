@@ -8,12 +8,9 @@ import secrets
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
-from sqlalchemy import select, update
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from english_for_developers.accounts.activity import record_event
-from english_for_developers.accounts.claim import attach_completed_run
 from english_for_developers.accounts.email_address import normalize_email
 from english_for_developers.accounts.keyed_hash import keyed_hash
 from english_for_developers.accounts.mail_limits import count_letter, too_many
@@ -23,15 +20,12 @@ from english_for_developers.accounts.pending import (
     MAX_CODE_ATTEMPTS,
     RESEND_COOLDOWN,
 )
-from english_for_developers.accounts.security_events import add_event, name_hash, record_failure
+from english_for_developers.accounts.security_events import add_event, name_hash
 from english_for_developers.accounts.sessions import (
     hash_session_token,
-    issue_csrf_secret,
-    issue_session_token,
     require_csrf_token,
 )
 from english_for_developers.api.errors import ApiError
-from english_for_developers.api.schemas import AccountContext
 from english_for_developers.email_settings import EmailSettings
 from english_for_developers.mail.outbox import cancel, encrypt_secret, enqueue, reserve
 from english_for_developers.storage.email_models import PendingRegistration
@@ -40,19 +34,15 @@ from english_for_developers.storage.models import BrowserSession, OnboardingRun,
 KIND = "register_code"
 
 
-class _AddressTaken(Exception):
-    pass
-
-
-def _expired() -> ApiError:
+def expired() -> ApiError:
     return ApiError(410, "code_expired", "The code has expired, start again")
 
 
-def _invalid() -> ApiError:
+def invalid() -> ApiError:
     return ApiError(400, "invalid_code", "The code is wrong")
 
 
-def _guest(
+def guest_session(
     db: Session,
     guest_token: str | None,
     auth_token: str | None,
@@ -86,7 +76,7 @@ def _guest(
     return guest
 
 
-def _pending(db: Session, guest_id: UUID) -> PendingRegistration | None:
+def pending_row(db: Session, guest_id: UUID) -> PendingRegistration | None:
     return db.scalar(
         select(PendingRegistration)
         .where(PendingRegistration.guest_session_id == guest_id)
@@ -105,7 +95,7 @@ def _require_cooldown(pending: PendingRegistration, now: datetime) -> None:
         raise too_many(left)
 
 
-def _code_hmac(settings: EmailSettings, pending_id: UUID, code: str) -> str:
+def code_hmac(settings: EmailSettings, pending_id: UUID, code: str) -> str:
     return keyed_hash(settings.auth_pepper, KIND, f"{pending_id}:{code}")
 
 
@@ -114,7 +104,7 @@ def _issue_code(
 ) -> None:
     """Give `pending` a fresh code and queue it, unless the address is taken."""
     code = f"{secrets.randbelow(1_000_000):06d}"
-    pending.code_hmac = _code_hmac(settings, pending.id, code)
+    pending.code_hmac = code_hmac(settings, pending.id, code)
     pending.attempts = 0
     pending.expires_at = now + CODE_TTL
     pending.last_sent_at = now
@@ -154,12 +144,12 @@ def start(
     except ValueError:
         raise ApiError(422, "invalid_email", "This email address is not supported") from None
     with db.begin():
-        _guest(db, guest_token, auth_token, csrf_token, lock=False)
+        guest_session(db, guest_token, auth_token, csrf_token, lock=False)
     password_hash = hash_password(password)  # Expensive work precedes all row locks.
     with db.begin():
         # The guest lock serializes parallel requests of one browser.
-        guest = _guest(db, guest_token, auth_token, csrf_token, lock=True)
-        previous = _pending(db, guest.id)
+        guest = guest_session(db, guest_token, auth_token, csrf_token, lock=True)
+        previous = pending_row(db, guest.id)
         now = datetime.now(UTC)
         if previous is not None and previous.email == email:
             _require_cooldown(previous, now)
@@ -196,119 +186,14 @@ def resend(
     client_host: str,
 ) -> None:
     with db.begin():
-        guest = _guest(db, guest_token, auth_token, csrf_token, lock=True)
-        pending = _pending(db, guest.id)
+        guest = guest_session(db, guest_token, auth_token, csrf_token, lock=True)
+        pending = pending_row(db, guest.id)
         now = datetime.now(UTC)
         if pending is None or pending.expires_at <= now or pending.attempts >= MAX_CODE_ATTEMPTS:
-            raise _expired()
+            raise expired()
         _require_cooldown(pending, now)
         count_letter(db, settings, email=pending.email, client_host=client_host, now=now)
         cancel(db, pending.id)
         # Confirmed elsewhere meanwhile: stop sending letters that cannot work.
         pending.inert = pending.inert or _is_taken(db, pending.email)
         _issue_code(db, settings, pending, now)
-
-
-def confirm(
-    db: Session,
-    settings: EmailSettings,
-    *,
-    code: str,
-    guest_token: str | None,
-    auth_token: str | None,
-    csrf_token: str | None,
-    ttl_days: int,
-) -> tuple[AccountContext, str]:
-    # The attempt is committed before the comparison: parallel requests cannot
-    # exceed the limit, and a failing answer cannot roll the counter back.
-    with db.begin():
-        guest = _guest(db, guest_token, auth_token, csrf_token, lock=False)
-        claimed = db.execute(
-            update(PendingRegistration)
-            .where(
-                PendingRegistration.guest_session_id == guest.id,
-                PendingRegistration.attempts < MAX_CODE_ATTEMPTS,
-                PendingRegistration.expires_at > datetime.now(UTC),
-            )
-            .values(attempts=PendingRegistration.attempts + 1)
-            .returning(
-                PendingRegistration.id,
-                PendingRegistration.code_hmac,
-                PendingRegistration.attempts,
-                PendingRegistration.inert,
-            )
-        ).one_or_none()
-    if claimed is None or not settings.auth_pepper:
-        raise _expired()
-    matches = secrets.compare_digest(_code_hmac(settings, claimed.id, code), claimed.code_hmac)
-    if claimed.inert or not matches:
-        record_failure(db, "auth.register.failed")
-        raise _expired() if claimed.attempts >= MAX_CODE_ATTEMPTS else _invalid()
-
-    token = issue_session_token()
-    try:
-        return _create_account(
-            db, claimed.id, claimed.code_hmac, token, guest_token, auth_token, csrf_token, ttl_days
-        )
-    except _AddressTaken:  # Another browser confirmed this address first.
-        record_failure(db, "auth.register.failed")
-        raise _invalid() from None
-
-
-def _create_account(
-    db: Session,
-    claimed_id: UUID,
-    claimed_hmac: str,
-    token: str,
-    guest_token: str | None,
-    auth_token: str | None,
-    csrf_token: str | None,
-    ttl_days: int,
-) -> tuple[AccountContext, str]:
-    with db.begin():
-        guest = _guest(db, guest_token, auth_token, csrf_token, lock=True)
-        pending = _pending(db, guest.id)
-        now = datetime.now(UTC)
-        # A resend or a new start may have replaced the code meanwhile.
-        if pending is None or pending.id != claimed_id or pending.code_hmac != claimed_hmac:
-            raise _expired()
-        user_id = db.scalar(
-            insert(User)
-            .values(
-                id=uuid4(),
-                email=pending.email,
-                email_verified_at=now,
-                password_hash=pending.password_hash,
-                created_at=now,
-            )
-            .on_conflict_do_nothing(index_elements=[User.email])
-            .returning(User.id)
-        )
-        if user_id is None:
-            raise _AddressTaken
-        user = db.scalars(select(User).where(User.id == user_id).with_for_update()).one()
-        attached = pending.run_id is not None and attach_completed_run(
-            db, user, guest, pending.run_id, now
-        )
-        auth = BrowserSession(
-            id=uuid4(),
-            kind="authenticated",
-            user_id=user.id,
-            token_hash=hash_session_token(token),
-            csrf_secret=issue_csrf_secret(),
-            created_at=now,
-            expires_at=now + timedelta(days=ttl_days),
-        )
-        db.add(auth)
-        record_event(db, user.id, "login", auth.id, now)
-        cancel(db, pending.id)
-        db.delete(pending)
-        add_event(db, "auth.register.confirmed", user.id)
-        context = AccountContext(
-            user_id=user.id,
-            username=None,
-            csrf_token=auth.csrf_secret,
-            current_run_id=pending.run_id if attached else None,
-            expires_at=auth.expires_at,
-        )
-    return context, token

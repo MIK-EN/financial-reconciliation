@@ -59,7 +59,14 @@ def test_registration_commits_account_session_and_result(
     assert response.status_code == 201
     assert response.headers["cache-control"] == "no-store"
     body = response.json()
-    assert set(body) == {"user_id", "username", "csrf_token", "current_run_id", "expires_at"}
+    assert set(body) == {
+        "user_id",
+        "username",
+        "email",
+        "csrf_token",
+        "current_run_id",
+        "expires_at",
+    }
     assert body["username"] == "reader_one"
     assert body["current_run_id"] == state["id"]
     assert PASSWORD not in response.text

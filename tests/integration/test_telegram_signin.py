@@ -138,7 +138,14 @@ def test_signs_in_known_identity_and_consumes_nonce(
     assert response.status_code == 200
     assert response.headers["cache-control"] == "no-store"
     body = response.json()
-    assert set(body) == {"user_id", "username", "csrf_token", "current_run_id", "expires_at"}
+    assert set(body) == {
+        "user_id",
+        "username",
+        "email",
+        "csrf_token",
+        "current_run_id",
+        "expires_at",
+    }
     assert body["user_id"] == str(known_user_id)
     assert body["username"] is None
     assert body["current_run_id"] is None
