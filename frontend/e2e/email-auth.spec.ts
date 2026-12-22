@@ -199,3 +199,22 @@ test("saving a result still offers Telegram, and a wrong code frames the cells",
   await expect(page.getByRole("alert")).toBeVisible();
   await expect(cell).not.toHaveCSS("border-color", calm);
 });
+
+test("correcting a field keeps the focus in it, and changing the address keeps the code", async ({
+  page,
+}) => {
+  await openSignIn(page);
+  await page.getByRole("button", { name: "Зарегистрироваться" }).click();
+  await page.getByRole("button", { name: "Получить код" }).click();
+  const field = page.getByLabel("Email", { exact: true });
+  await expect(field).toBeFocused();
+  const email = address("focus");
+  await field.pressSequentially(email);
+  await expect(field).toHaveValue(email);
+
+  await page.getByLabel("Пароль", { exact: true }).fill(PASSWORD);
+  await page.getByRole("button", { name: "Получить код" }).click();
+  await page.getByRole("button", { name: "Изменить адрес" }).click();
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Подтвердите почту" })).toBeVisible();
+});

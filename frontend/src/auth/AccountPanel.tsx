@@ -22,6 +22,8 @@ export function AccountPanel({
         <EmailRegistration
           {...registration}
           telegram={form.telegram}
+          telegramBusy={form.busy}
+          telegramError={form.error}
           onPending={(pending) => {
             // "Start again" on a restored code step returns to sign-up, not to sign-in.
             setSigningUp(true);
@@ -29,7 +31,7 @@ export function AccountPanel({
           }}
           onCancel={() => {
             setSigningUp(false);
-            registration.onPending(null);
+            registration.onDismiss();
             form.onCancel();
           }}
         />

@@ -22,15 +22,16 @@ export function RegisterForm({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const form = useRef<HTMLFormElement>(null);
+  const [failures, setFailures] = useState(0);
 
-  // Disabled controls drop the focus: give it to the field to fix, or the button.
+  // Disabled controls drop the focus. Move it once per failed attempt, never
+  // while the person is typing the correction.
   useEffect(() => {
-    if (busy || (error === null && !errors.email && !errors.password)) return;
-    const target = form.current?.querySelector<HTMLElement>(
-      '[aria-invalid="true"], button[type="submit"]',
-    );
-    target?.focus();
-  }, [busy, error, errors]);
+    if (failures === 0) return;
+    form.current
+      ?.querySelector<HTMLElement>('[aria-invalid="true"], button[type="submit"]')
+      ?.focus();
+  }, [failures]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -41,7 +42,10 @@ export function RegisterForm({
       password: passwordError(password),
     };
     setErrors(found);
-    if (found.email !== undefined || found.password !== undefined) return;
+    if (found.email !== undefined || found.password !== undefined) {
+      setFailures((count) => count + 1);
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -55,6 +59,7 @@ export function RegisterForm({
     } catch (caught) {
       setError(authErrorMessage(caught));
       setBusy(false);
+      setFailures((count) => count + 1);
     }
   }
 

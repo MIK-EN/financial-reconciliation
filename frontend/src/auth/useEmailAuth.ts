@@ -1,6 +1,11 @@
 import { useState } from "react";
 
-import type { BrowserContext, PendingRegistration } from "../types";
+import type { BrowserContext } from "../types";
+
+/** `resendAt` is on the client clock, fixed once when the answer arrives. */
+export interface PendingSignUp {
+  resendAt: number;
+}
 
 // The server keeps an unconfirmed sign-up for 15 minutes; "Cancel" must outlive a reload.
 const DISMISSED = "eds-signup-dismissed";
@@ -25,19 +30,26 @@ function wasDismissed(): boolean {
 /** What the server said about email auth when the page was opened. */
 export function useEmailAuth() {
   const [enabled, setEnabled] = useState(false);
-  const [pending, setState] = useState<PendingRegistration | null>(null);
+  const [pending, setState] = useState<PendingSignUp | null>(null);
   return {
     enabled,
     pending,
-    setPending(next: PendingRegistration | null) {
-      remember(next === null);
+    setPending(next: PendingSignUp | null) {
+      if (next !== null) remember(false);
       setState(next);
     },
+    /** "Cancel": the code screen must not return, even after a reload. */
+    dismiss() {
+      remember(true);
+      setState(null);
+    },
     /** Returns the sign-up to go back to, if any. */
-    restore(context: BrowserContext): PendingRegistration | null {
+    restore(context: BrowserContext): PendingSignUp | null {
       setEnabled(context.email_auth_enabled);
-      const found =
+      const server =
         context.account === null && !wasDismissed() ? context.pending_registration : null;
+      const found =
+        server === null ? null : { resendAt: Date.now() + server.resend_after * 1000 };
       setState(found);
       return found;
     },

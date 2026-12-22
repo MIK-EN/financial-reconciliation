@@ -20,6 +20,8 @@ function useSecondsLeft(until: number): number {
 export function CodeStep({
   email,
   resendAt,
+  canResend,
+  onResent,
   getCsrfToken,
   onConfirmed,
   onRestart,
@@ -28,6 +30,9 @@ export function CodeStep({
   /** Null after a reload: the server does not repeat the address. */
   email: string | null;
   resendAt: number;
+  /** False with the flag off: a sent code still works, a new one is not issued. */
+  canResend: boolean;
+  onResent: (resendAt: number) => void;
   getCsrfToken: () => Promise<string>;
   onConfirmed: (account: AccountContext) => void;
   onRestart: () => void;
@@ -38,6 +43,7 @@ export function CodeStep({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [expired, setExpired] = useState(false);
+  const [wrong, setWrong] = useState(false);
   const [nextResend, setNextResend] = useState(resendAt);
   const left = useSecondsLeft(nextResend);
   const input = useRef<HTMLInputElement>(null);
@@ -53,6 +59,7 @@ export function CodeStep({
   async function run(action: (csrfToken: string) => Promise<void>) {
     setBusy(true);
     setError(null);
+    setWrong(false);
     setNotice(null);
     try {
       await action(await getCsrfToken());
@@ -60,6 +67,7 @@ export function CodeStep({
       setError(authErrorMessage(caught));
       if (caught instanceof ApiRequestError) {
         if (caught.body?.code === "code_expired") setExpired(true);
+        if (caught.body?.code === "invalid_code") setWrong(true);
         const retry = caught.body?.retry_after;
         if (retry !== undefined) setNextResend(Date.now() + retry * 1000);
       }
@@ -81,7 +89,9 @@ export function CodeStep({
     void run(async (token) => {
       const sent = await resendCode(token);
       setCode("");
-      setNextResend(Date.now() + sent.resend_after * 1000);
+      const next = Date.now() + sent.resend_after * 1000;
+      setNextResend(next);
+      onResent(next);
       setNotice("Отправили новый код. Старый больше не действует.");
     });
   }
@@ -94,12 +104,13 @@ export function CodeStep({
       <form className="stack-16" onSubmit={handleSubmit} noValidate>
         <CodeInput
           value={code}
-          invalid={error !== null}
+          invalid={wrong}
           disabled={expired || busy}
           inputRef={input}
           onChange={(value) => {
             setCode(value);
             setError(null);
+            setWrong(false);
           }}
         />
         {error === null ? null : (
@@ -134,6 +145,7 @@ export function CodeStep({
         </div>
       </form>
       <div className="actions">
+        {canResend ? (
         <button
           className="btn btn-secondary btn-sm button-sm"
           type="button"
@@ -142,6 +154,7 @@ export function CodeStep({
         >
           {left > 0 ? `Отправить ещё раз через ${left} с` : "Отправить код ещё раз"}
         </button>
+        ) : null}
         {expired ? null : (
           <button className="btn btn-ghost btn-sm button-sm" type="button" onClick={onRestart}>
             Изменить адрес

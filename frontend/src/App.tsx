@@ -532,6 +532,7 @@ export function App() {
         pending: emailAuth.pending,
         getCsrfToken: ensureGuestCsrf,
         onPending: emailAuth.setPending,
+        onDismiss: emailAuth.dismiss,
         onRegistered: (registered: AccountContext) => void handleRegistered(registered),
       }
     : null;
