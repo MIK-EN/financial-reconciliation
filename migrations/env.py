@@ -3,6 +3,7 @@ import os
 from alembic import context
 from sqlalchemy import engine_from_config, pool
 
+from english_for_developers.storage import email_models  # noqa: F401  (registers tables)
 from english_for_developers.storage.models import Base
 
 config = context.config

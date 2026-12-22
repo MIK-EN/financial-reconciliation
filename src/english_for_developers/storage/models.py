@@ -92,7 +92,15 @@ class User(Base):
     __tablename__ = "users"
     __table_args__ = (
         UniqueConstraint("username", name="uq_users_username"),
-        CheckConstraint("(username IS NULL) = (password_hash IS NULL)", name="credentials_pair"),
+        UniqueConstraint("email", name="uq_users_email"),
+        CheckConstraint("(email IS NULL) = (email_verified_at IS NULL)", name="email_pair"),
+        CheckConstraint(
+            "username IS NULL OR password_hash IS NOT NULL", name="username_has_password"
+        ),
+        CheckConstraint(
+            "password_hash IS NULL OR username IS NOT NULL OR email IS NOT NULL",
+            name="password_has_identifier",
+        ),
         ForeignKeyConstraint(
             ["current_run_id", "id"],
             ["onboarding_runs.id", "onboarding_runs.user_id"],
@@ -108,6 +116,8 @@ class User(Base):
     username: Mapped[str | None] = mapped_column(String(32))
     password_hash: Mapped[str | None] = mapped_column(String(255))
     current_run_id: Mapped[UUID | None] = mapped_column(PostgreSQLUUID(as_uuid=True))
+    email: Mapped[str | None] = mapped_column(Text)
+    email_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
