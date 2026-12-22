@@ -1,5 +1,6 @@
 """A signed-in account adds an email: checks, taken addresses and races."""
 
+import logging
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
@@ -158,16 +159,54 @@ def test_parallel_confirms_of_two_sessions_set_one_address(test_engine: Engine) 
     assert stored_email(test_engine) == "second@example.test"
 
 
-def test_an_address_confirmed_elsewhere_meanwhile_is_refused(test_engine: Engine) -> None:
+def test_an_address_confirmed_elsewhere_meanwhile_is_refused(
+    test_engine: Engine, caplog: pytest.LogCaptureFixture
+) -> None:
     client, headers = signed_in()
     start(client, headers)
     code = auth.code_for(test_engine, EMAIL)
     now = datetime.now(UTC)
     with Session(test_engine) as db, db.begin():
         db.add(User(id=uuid4(), email=EMAIL, email_verified_at=now, created_at=now))
+    caplog.set_level(logging.INFO)
     response = confirm(client, headers, code)
     assert (response.status_code, response.json()["code"]) == (400, "invalid_code")
     assert stored_email(test_engine) is None
+    # The rolled back confirmation is neither stored nor logged; the refusal is.
+    assert [kind for kind, _ in events(test_engine)][-1] == "auth.email.failed"
+    assert "auth.email.confirmed" not in caplog.text and "auth.email.failed" in caplog.text
+
+
+def test_a_wrong_code_is_recorded_and_a_lost_journal_changes_no_answer(
+    test_engine: Engine,
+) -> None:
+    client, headers = signed_in()
+    start(client, headers)
+    code = auth.code_for(test_engine, EMAIL)
+    assert confirm(client, headers, auth.wrong(code)).status_code == 400
+    assert events(test_engine)[-1][0] == "auth.email.failed"
+    with test_engine.begin() as connection:
+        connection.execute(text("ALTER TABLE security_events RENAME TO security_events_away"))
+    try:
+        assert confirm(client, headers, auth.wrong(code)).json()["code"] == "invalid_code"
+        other, other_headers = auth.browser()
+        body = {"identifier": USERNAME, "password": "wrong synthetic password"}
+        refused = other.post("/api/v1/auth/login", headers=other_headers, json=body)
+        assert refused.status_code == 401
+    finally:
+        with test_engine.begin() as connection:
+            connection.execute(text("ALTER TABLE security_events_away RENAME TO security_events"))
+
+
+def test_a_refused_start_logs_nothing_that_did_not_happen(
+    test_engine: Engine, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    client, headers = signed_in()
+    monkeypatch.setenv("MAIL_DAILY_CAP", "1")
+    caplog.set_level(logging.INFO)
+    assert start(client, headers).json()["code"] == "mail_unavailable"
+    assert events(test_engine)[-1:] != [("auth.email.started", {})]
+    assert "auth.email.started" not in caplog.text
 
 
 def test_the_flag_stops_new_codes_only(

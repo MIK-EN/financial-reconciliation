@@ -188,5 +188,6 @@ def confirm(
         # Another account confirmed this address first.
         if getattr(getattr(error.orig, "diag", None), "constraint_name", None) != "uq_users_email":
             raise
+        record_failure(db, "auth.email.failed", user_id)
         raise ApiError(400, "invalid_code", "The code is wrong") from None
     return email

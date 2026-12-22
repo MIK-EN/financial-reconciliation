@@ -46,7 +46,7 @@ def test_sign_up_sign_in_and_reset_are_recorded_without_personal_data(
     assert kinds.count("auth.login.failed") == 5 and kinds.count("auth.login.delayed") == 1
     assert kinds.count("auth.reset.requested") == 2
     seen = str(recorded) + caplog.text
-    for secret in (EMAIL, "nobody@", auth.PASSWORD, NEW, token, "testclient"):
+    for secret in (EMAIL, "nobody@", auth.PASSWORD, NEW, token, code, "testclient"):
         assert secret not in seen
     assert all(code != value for _, meta in recorded for value in meta.values())
     assert "auth.login.delayed" in caplog.text
