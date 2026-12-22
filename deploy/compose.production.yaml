@@ -15,6 +15,21 @@
 
 name: english-for-developers-prod
 
+# Email auth. Empty values are "not set": with EMAIL_AUTH_ENABLED off the stack
+# starts without them and the mailer only waits.
+x-email-env: &email-env
+  EMAIL_AUTH_ENABLED: ${EMAIL_AUTH_ENABLED:-}
+  SMTP_HOST: ${SMTP_HOST:-}
+  SMTP_PORT: ${SMTP_PORT:-}
+  SMTP_TLS: ${SMTP_TLS:-}
+  SMTP_USER: ${SMTP_USER:-}
+  SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+  MAIL_FROM: ${MAIL_FROM:-}
+  MAIL_DAILY_CAP: ${MAIL_DAILY_CAP:-}
+  PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-}
+  AUTH_PEPPER: ${AUTH_PEPPER:-}
+  OUTBOX_KEY: ${OUTBOX_KEY:-}
+
 services:
   postgres:
     image: postgres:17
@@ -52,12 +67,36 @@ services:
       # its only client and nginx overwrites X-Forwarded-For with the TCP peer
       # address, so every peer on that network may set proxy headers.
       FORWARDED_ALLOW_IPS: "*"
+      <<: *email-env
     healthcheck:
       test:
         - CMD
         - python
         - -c
         - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/openapi.json', timeout=5)"
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # Sends the queued letters. One letter can take 45 s, hence the grace period.
+  mailer:
+    # The backend's image: built once by the "backend" service.
+    image: ${BACKEND_IMAGE:-english-for-developers-backend:local}
+    command: ["python", "-m", "english_for_developers.cli", "mail", "run"]
+    restart: unless-stopped
+    stop_grace_period: 60s
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: "postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}"
+      <<: *email-env
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import os, sys, time; sys.exit(time.time() - os.path.getmtime('/tmp/mailer.heartbeat') > 180)"
       interval: 10s
       timeout: 5s
       retries: 10

@@ -6,9 +6,11 @@ letter leaves the lease to expire, and the letter is sent again.
 
 import logging
 import smtplib
+import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from threading import Event
 from uuid import UUID
 
@@ -25,6 +27,7 @@ LEASE = timedelta(minutes=2)
 MAX_ATTEMPTS = 6
 BACKOFF = tuple(timedelta(seconds=seconds) for seconds in (10, 30, 60, 120, 240))
 IDLE_SECONDS = 1.0
+HEARTBEAT = Path(tempfile.gettempdir()) / "mailer.heartbeat"
 DISABLED_SECONDS = 60.0
 ERROR_SECONDS = 5.0
 logger = logging.getLogger("english_for_developers.mail")
@@ -157,12 +160,19 @@ def process_one(
     return True
 
 
-def run(factory: sessionmaker[Session], settings: EmailSettings, stop: Event) -> None:
+def run(
+    factory: sessionmaker[Session],
+    settings: EmailSettings,
+    stop: Event,
+    *,
+    heartbeat: Path = HEARTBEAT,
+) -> None:
     """Send until asked to stop; without mail settings only expire old secrets."""
     if not settings.smtp_host:
         logger.warning("mail.disabled SMTP is not configured; nothing will be sent")
     while not stop.is_set():
         try:
+            heartbeat.touch()  # Stale when the loop hangs or the database fails.
             if not settings.smtp_host:
                 expire(factory, _now())
                 stop.wait(DISABLED_SECONDS)

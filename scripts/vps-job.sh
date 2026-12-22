@@ -12,11 +12,13 @@ umask 077
 
 usage() {
   cat >&2 <<'EOF'
-Usage: vps-job.sh backup|cleanup
+Usage: vps-job.sh backup|cleanup|mail-check
 
   backup   dump PostgreSQL through the compose "postgres" service and
            prune old dumps (delegates to scripts/backup.sh)
   cleanup  run the compose "cleanup" service (expired session cleanup)
+  mail-check  report the mail queue; exit 1 when a letter waits over 5 minutes,
+           a letter died in the last day or a daily limit is over 80%
 
 Environment:
   ENV_FILE    env file sourced by the wrapper (default: .env.production)
@@ -41,12 +43,12 @@ iso_now() {
 }
 
 case "${1:-}" in
-  backup|cleanup)
+  backup|cleanup|mail-check)
     JOB=$1
     ;;
   "")
     usage
-    die 2 "job argument is required (backup|cleanup)"
+    die 2 "job argument is required (backup|cleanup|mail-check)"
     ;;
   *)
     usage
@@ -108,6 +110,37 @@ if [ "$JOB" = backup ]; then
   [ -n "$dump_path" ] || die 1 "backup.sh produced no dump path"
 
   printf '%s backup ok: %s\n' "$(iso_now)" "$dump_path"
+elif [ "$JOB" = mail-check ]; then
+  [ -n "${POSTGRES_USER:-}" ] || die 2 "POSTGRES_USER is required"
+  [ -n "${POSTGRES_DB:-}" ] || die 2 "POSTGRES_DB is required"
+  # Counts only: no addresses leave the database.
+  query="SELECT
+      count(*) FILTER (WHERE status IN ('queued','sending')),
+      coalesce(extract(epoch FROM now() - min(created_at)
+        FILTER (WHERE status IN ('queued','sending'))), 0)::int,
+      count(*) FILTER (WHERE status = 'dead' AND created_at > now() - interval '1 day'),
+      coalesce((SELECT count FROM auth_throttle WHERE scope = 'mail_day'
+        AND key_hmac = 'signup' AND window_start > now() - interval '1 day'), 0),
+      coalesce((SELECT count FROM auth_throttle WHERE scope = 'mail_day'
+        AND key_hmac = 'reset' AND window_start > now() - interval '1 day'), 0)
+    FROM email_outbox"
+  row="$("${COMPOSE[@]}" exec -T postgres \
+    psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At -F ' ' -c "$query")"
+  read -r queued oldest dead signup reset <<<"$row"
+  [ -n "${reset:-}" ] || die 1 "mail-check got no numbers"
+  cap="${MAIL_DAILY_CAP:-0}"
+  signup_cap=$((cap * 80 / 100))
+  reset_cap=$((cap - signup_cap))
+  state=ok
+  if [ "$oldest" -gt 300 ] || [ "$dead" -gt 0 ] ||
+    { [ "$signup_cap" -gt 0 ] && [ $((signup * 100)) -gt $((signup_cap * 80)) ]; } ||
+    { [ "$reset_cap" -gt 0 ] && [ $((reset * 100)) -gt $((reset_cap * 80)) ]; }; then
+    state=ALERT
+  fi
+  printf '%s mail %s: queued=%s oldest=%ss dead=%s signup=%s/%s reset=%s/%s\n' \
+    "$(iso_now)" "$state" "$queued" "$oldest" "$dead" \
+    "$signup" "$signup_cap" "$reset" "$reset_cap"
+  [ "$state" = ok ] || exit 1
 else
   printf '%s cleanup start\n' "$(iso_now)"
   "${COMPOSE[@]}" run --rm cleanup

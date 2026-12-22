@@ -11,6 +11,8 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 # Exported variables beat --env-file in compose: never let the caller's shell
 # redirect the smoke to its own images or port.
 unset BACKEND_IMAGE PROXY_IMAGE HTTP_PORT POSTGRES_DB POSTGRES_USER POSTGRES_PASSWORD EXPECTED_ORIGIN
+unset EMAIL_AUTH_ENABLED SMTP_HOST SMTP_PORT SMTP_TLS SMTP_USER SMTP_PASSWORD
+unset MAIL_FROM MAIL_DAILY_CAP PUBLIC_BASE_URL AUTH_PEPPER OUTBOX_KEY
 
 PROJECT="efd-smoke-$$"
 WORKDIR=$(mktemp -d)
@@ -91,4 +93,11 @@ asset=$(grep -oE '/assets/[A-Za-z0-9._-]+\.js' "$WORKDIR/body" | head -n 1 || tr
 [ -n "$asset" ] || fail "/: no /assets/*.js reference in index.html"
 
 expect_status "$asset" 200
+
+# Flag off, no SMTP: an email account made before a rollback still signs in and
+# resets its password, the backup job reports, and the limits answer 429.
+echo "stack-smoke: email auth with the flag off"
+dc exec -T backend python - <scripts/ci/seed_email_account.py
+python3 scripts/ci/email_rollback_smoke.py "$BASE" || fail "email rollback checks failed"
+dc run --rm cleanup | grep -q 'letters=0 events=0' || fail "cleanup: new counters are missing"
 echo "stack-smoke: OK"

@@ -21,6 +21,34 @@ dc() { docker compose --env-file .env.production -f deploy/compose.production.ya
 
 Шаблон — `.env.example`; реальный файл git-ignored. Обязательные: `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` (только URL-safe символы, hex: пароль попадает в `DATABASE_URL`), `EXPECTED_ORIGIN` (origin браузера, локально `http://localhost:<HTTP_PORT>`). Необязательные: `HTTP_PORT`; `TELEGRAM_CLIENT_ID` (пусто — вход через Telegram выключен: `404 telegram_disabled`, кнопка скрыта); на VPS ещё `DOMAIN`, `DEPLOY_HEALTH_URL`, `BACKUP_DIR`. Проверка: `dc config -q`.
 
+## Вход по почте
+
+Выключен, пока `EMAIL_AUTH_ENABLED` не равен `true`: новые регистрации, ссылки сброса и привязка почты отвечают `404 email_auth_disabled`, уже выданные коды и ссылки работают, существующие email-аккаунты входят.
+
+**Переменные** (`.env.production`; значения с пробелами — в кавычках, файл читает shell): `EMAIL_AUTH_ENABLED`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_TLS` (`starttls`|`ssl`), `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM` (`'English for Developers <no-reply@example.ru>'`), `MAIL_DAILY_CAP`, `PUBLIC_BASE_URL` (`https://<DOMAIN>`), `AUTH_PEPPER` (`openssl rand -hex 32`), `OUTBOX_KEY` (`openssl rand -base64 32 | tr '+/' '-_'`). `AUTH_PEPPER` и `OUTBOX_KEY` в бэкап БД не попадают: храните их отдельно.
+
+**Порядок включения:** миграция `0009` → выпуск с флагом `false` → DNS → настройки почты (`dc up -d mailer`) → `EMAIL_AUTH_ENABLED=true`, `dc up -d backend mailer`.
+
+**DNS** у домена отправителя (значения даёт провайдер): SPF (`TXT`, `v=spf1 include:<провайдер> -all`), DKIM (`TXT` `<selector>._domainkey`), DMARC (`TXT` `_dmarc`, начать с `v=DMARC1; p=none; rua=mailto:<ящик>`, после проверки отчётов — `quarantine`).
+
+**Откат:** `EMAIL_AUTH_ENABLED=false`, `dc up -d backend mailer`. Ключи и SMTP из env не удалять: ими досылается очередь и проверяются выданные коды. Откат **кода** на версию без входа по почте после появления email-аккаунтов не поддерживается (они не смогут войти), миграцию не откатывать — только исправление вперёд.
+
+**Ротация.** `AUTH_PEPPER`: сменить и перезапустить backend; недействительными становятся выданные коды и счётчики лимитов, пароли и сессии не затрагиваются. `OUTBOX_KEY`: сначала дождаться пустой очереди (`mail-check`: `queued=0`), затем сменить и перезапустить backend и mailer; письма со старым ключом не расшифруются и умрут после повторов.
+
+**Очередь.** `scripts/vps-job.sh mail-check` (cron каждые 5 минут, лог `efd-jobs.log`) печатает `mail ok|ALERT: queued= oldest= dead= signup= reset=` и выходит с кодом 1, если письмо ждёт дольше 5 минут, за сутки есть `dead` или дневной лимит израсходован больше чем на 80%. Уведомление куда-либо не настроено (канал не выбран) — смотрите лог.
+
+- **Письма не доходят:** `dc ps mailer` (healthy), `dc logs mailer | grep mail\.` — `mail.disabled` значит нет SMTP-настроек; `mail.retry … code=535` — пароль, `code=550`/`554` — отказ получателя или отправителя (SPF/DKIM/DMARC, репутация); без ошибок, но не приходит — спам-папка и панель провайдера.
+- **Очередь растёт:** mailer остановлен или unhealthy (`dc restart mailer`), провайдер отвечает медленно или отказывает (коды в логе). Просроченные письма отменяются сами, повторная отправка безопасна (возможен дубликат).
+- **Дневной лимит исчерпан:** регистрация отвечает `503 mail_unavailable`, `forgot` — 202 без письма. Счётчики раздельные: 80% регистрации, 20% сбросу. Убедитесь по `security_events`, что это не атака, затем поднимите `MAIL_DAILY_CAP` в пределах тарифа и перезапустите backend и mailer.
+
+**События и метрики.** Логи backend: `auth.register.started|confirmed|failed`, `auth.login.failed|delayed`, `auth.reset.requested|completed`, `auth.email.started|confirmed|failed`; mailer: `mail.sent|retry|dead|expired`. Без адресов, IP, кодов и токенов. Для разбора «что было с аккаунтом» — таблица `security_events` (90 дней):
+
+```bash
+dc exec -T postgres psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c \
+  "SELECT date_trunc('hour', created_at) AS hour, kind, count(*) FROM security_events
+   WHERE created_at > now() - interval '7 days' GROUP BY 1, 2 ORDER BY 1, 2"
+```
+
 ## Вход через Telegram
 
 Настройка бота: @BotFather → бот → **Login Widget** → **Switch to OpenID Connect Login**.
@@ -117,7 +145,7 @@ dc up -d
 
 ## Готовность, остановка, логи
 
-`dc ps`: `postgres`, `backend` (healthcheck `/openapi.json`), `proxy` (`/nginx-health`) должны быть `healthy`. Остановка — `dc down`; он сохраняет том `postgres_data`. **Никогда `down -v` в production** — удаляет базу. Backend можно перезапускать: nginx резолвит адрес в рантайме. Пока backend остановлен, `/api/*` отдаёт `502` от nginx с HTML, статика — `200`.
+`dc ps`: `postgres`, `backend` (healthcheck `/openapi.json`), `proxy` (`/nginx-health`), `mailer` (свежий heartbeat) должны быть `healthy`. Остановка — `dc down`; он сохраняет том `postgres_data`. **Никогда `down -v` в production** — удаляет базу. Backend можно перезапускать: nginx резолвит адрес в рантайме. Пока backend остановлен, `/api/*` отдаёт `502` от nginx с HTML, статика — `200`.
 
 Логи: backend пишет строку на запрос — `<time> request request_id=<hex> method=<M> route=<template|unmatched> status=<n> duration_ms=<n> error_code=<code|->`; nginx — `<iso time> <method> <status> <request_time> rid=<request id>`. URL, IP, cookie, user agent, пароли и токены в логах нет (проверялось grep по синтетическим секретам). Особенности: healthcheck backend добавляет строку каждые 10 с; error log nginx на уровне `warn` пишет адрес клиента при срабатывании лимита.
 
@@ -126,6 +154,7 @@ dc up -d
 Лимиты nginx — на клиентский IP, только POST:
 
 - `POST /api/v1/auth/login` и `/auth/register` (и Telegram) — общая зона `5/min` + burst `5`: первые 6 проходят, затем `429` с `Retry-After: 60` и JSON `{"code":"rate_limited",...}`;
+- `POST /auth/register/start|resend`, `/auth/password/forgot`, `/account/email/start|confirm` — отдельная зона `5/min` + burst `5`; `/auth/register/confirm` и `/auth/password/reset` — в общей зоне со входом;
 - `POST /api/v1/browser-session` и `/onboarding` — `10/min` + burst `5`;
 - `POST /api/v1/reader/extract` — `30/min` + burst `10` (разбор текста до 256 КБ);
 - ответы, claim, выбор сложности и все GET не лимитируются; тело больше 16 KiB — `413` `request_too_large`, кроме `POST /api/v1/reader/extract` и `/reader/documents`: там предел 256 KiB (в nginx и в приложении).
@@ -142,7 +171,7 @@ dc up -d
 dc run --rm cleanup
 ```
 
-Печатает `cleanup completed: runs=… steps=… sessions=…`. Удаляет невостребованные анонимные прохождения (с шагами) с `expires_at` старше 30 дней, затем браузерные сессии старше этого срока без ссылок; аккаунтные результаты, пользователей и контент не трогает; повтор безопасен. Запускать ежедневно (на VPS — cron, см. «Расписание»).
+Печатает `cleanup completed: runs=… steps=… sessions=… pending=… resets=… throttle=… letters=… events=…`. Кроме того, удаляет истёкшие незавершённые регистрации и ссылки сброса, счётчики лимитов старше суток, отправленные и мёртвые письма старше 7 дней, события старше 90 дней. Удаляет невостребованные анонимные прохождения (с шагами) с `expires_at` старше 30 дней, затем браузерные сессии старше этого срока без ссылок; аккаунтные результаты, пользователей и контент не трогает; повтор безопасен. Запускать ежедневно (на VPS — cron, см. «Расписание»).
 
 ## Резервное копирование
 

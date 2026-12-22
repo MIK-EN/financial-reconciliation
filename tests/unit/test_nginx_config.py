@@ -1,6 +1,9 @@
 import re
 from pathlib import Path
 
+import pytest
+
+from english_for_developers.app import create_app
 from english_for_developers.reader.text import MAX_TEXT_BYTES
 
 CONFIG = (Path(__file__).parents[2] / "deploy" / "nginx.conf").read_text()
@@ -22,3 +25,29 @@ def test_server_default_stays_16k_and_extract_is_rate_limited() -> None:
     assert re.findall(r"client_max_body_size (\S+);", CONFIG).count("16k") == 1
     assert "limit_req zone=reader_zone" in _location("/api/v1/reader/extract")
     assert "zone=reader_zone:10m rate=30r/m" in CONFIG
+
+
+@pytest.mark.parametrize(
+    ("path", "zone"),
+    [
+        ("/api/v1/auth/register/start", "email_zone"),
+        ("/api/v1/auth/register/resend", "email_zone"),
+        ("/api/v1/auth/password/forgot", "email_zone"),
+        ("/api/v1/account/email/start", "email_zone"),
+        ("/api/v1/account/email/confirm", "email_zone"),
+        ("/api/v1/auth/register/confirm", "auth_zone"),
+        ("/api/v1/auth/password/reset", "auth_zone"),
+        ("/api/v1/auth/login", "auth_zone"),
+    ],
+)
+def test_every_email_route_is_limited_before_the_app(path: str, zone: str) -> None:
+    assert f"limit_req zone={zone} burst=5 nodelay;" in _location(path)
+    assert "zone=email_zone:10m rate=5r/m" in CONFIG
+
+
+def test_the_app_serves_every_limited_email_route() -> None:
+    served = set(create_app().openapi()["paths"])
+    limited = re.findall(r"location = (/api/v1/(?:auth|account/email)\S*) ", CONFIG)
+    assert set(limited) <= served
+    posts = {path for path in served if "/password/" in path or "/register/" in path}
+    assert posts <= set(limited)

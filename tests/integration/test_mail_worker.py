@@ -11,6 +11,7 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from threading import Barrier, Event
 from time import monotonic, sleep
 from urllib.parse import quote
@@ -220,17 +221,18 @@ def test_without_mail_settings_nothing_is_sent_but_old_secrets_are_erased(
     ]
 
 
-def test_run_sends_the_queue_until_stopped(factory: sessionmaker[Session]) -> None:
+def test_run_sends_the_queue_until_stopped(factory: sessionmaker[Session], tmp_path: Path) -> None:
     address = _queue(factory, expires_at=datetime.now(UTC) + timedelta(days=1))
     stop = Event()
     with ThreadPoolExecutor(max_workers=1) as pool:
-        running = pool.submit(worker.run, factory, SETTINGS, stop)
+        heartbeat = tmp_path / "alive"
+        running = pool.submit(worker.run, factory, SETTINGS, stop, heartbeat=heartbeat)
         deadline = monotonic() + 10
         while not _inbox(address) and monotonic() < deadline:
             sleep(0.05)
         stop.set()
         running.result(timeout=5)
-    assert _inbox(address) == 1
+    assert _inbox(address) == 1 and heartbeat.exists()
 
 
 @pytest.mark.parametrize("expired", [False, True], ids=["claim", "expiry"])
