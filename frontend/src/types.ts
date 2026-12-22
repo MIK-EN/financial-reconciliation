@@ -21,7 +21,7 @@ export interface BrowserContext {
 }
 
 export interface PendingRegistration {
-  resend_at: string;
+  resend_after: number;
 }
 
 export interface BrowserSession {
@@ -150,7 +150,7 @@ export function parseBrowserContext(value: unknown): BrowserContext {
 function parsePending(value: unknown): PendingRegistration | null {
   if (value === null || value === undefined) return null;
   const data = object(value, "pending registration");
-  return { resend_at: string(data.resend_at, "pending_registration.resend_at") };
+  return { resend_after: number(data.resend_after, "pending_registration.resend_after") };
 }
 
 export function parseBrowserSession(value: unknown): BrowserSession {

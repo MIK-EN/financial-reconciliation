@@ -22,8 +22,9 @@ export function authErrorMessage(error: unknown): string {
     case "code_expired":
       return "Код больше не действует. Начните регистрацию заново.";
     case "invalid_email":
-    case "validation_error":
       return "Проверьте адрес почты: такой адрес не поддерживается.";
+    case "validation_error":
+      return "Проверьте адрес почты и пароль.";
     case "mail_unavailable":
       return "Сейчас не получается отправить письмо. Попробуйте позже.";
     case "busy":

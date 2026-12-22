@@ -1,11 +1,14 @@
 import { useState } from "react";
 
+import { TelegramBlock, type TelegramOption } from "../components/AccountForm";
 import type { AccountContext, PendingRegistration } from "../types";
 import { CodeStep } from "./CodeStep";
 import { RegisterForm } from "./RegisterForm";
 import "./auth.css";
 
 export interface RegistrationProps {
+  /** False when the flag is off: only an already sent code can be finished. */
+  enabled: boolean;
   runId: string | null;
   pending: PendingRegistration | null;
   getCsrfToken: () => Promise<string>;
@@ -21,7 +24,8 @@ export function EmailRegistration({
   onPending,
   onRegistered,
   onCancel,
-}: RegistrationProps & { onCancel: () => void }) {
+  telegram,
+}: RegistrationProps & { onCancel: () => void; telegram: TelegramOption | null }) {
   const [email, setEmail] = useState<string | null>(null);
 
   return (
@@ -29,20 +33,26 @@ export function EmailRegistration({
       <h2 id="account-title" className="heading-5">
         {pending === null ? "Регистрация" : "Подтвердите почту"}
       </h2>
+      {pending === null && telegram !== null ? (
+        <>
+          <TelegramBlock option={telegram} isRegister busy={false} />
+          <p className="divider caption-5">или почта и пароль</p>
+        </>
+      ) : null}
       {pending === null ? (
         <RegisterForm
           runId={runId}
           getCsrfToken={getCsrfToken}
           onSent={(address, resendAt) => {
             setEmail(address);
-            onPending({ resend_at: new Date(resendAt).toISOString() });
+            onPending({ resend_after: Math.ceil((resendAt - Date.now()) / 1000) });
           }}
           onCancel={onCancel}
         />
       ) : (
         <CodeStep
           email={email}
-          resendAt={Date.parse(pending.resend_at)}
+          resendAt={Date.now() + pending.resend_after * 1000}
           getCsrfToken={getCsrfToken}
           onConfirmed={(account) => {
             onPending(null);

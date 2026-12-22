@@ -1,4 +1,4 @@
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 
 import { WarningCircle } from "../components/Icons";
 import { startRegistration } from "./api";
@@ -21,6 +21,16 @@ export function RegisterForm({
   const [errors, setErrors] = useState<{ email?: string; password?: string }>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const form = useRef<HTMLFormElement>(null);
+
+  // Disabled controls drop the focus: give it to the field to fix, or the button.
+  useEffect(() => {
+    if (busy || (error === null && !errors.email && !errors.password)) return;
+    const target = form.current?.querySelector<HTMLElement>(
+      '[aria-invalid="true"], button[type="submit"]',
+    );
+    target?.focus();
+  }, [busy, error, errors]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -49,7 +59,7 @@ export function RegisterForm({
   }
 
   return (
-    <form className="stack-16" onSubmit={(event) => void handleSubmit(event)} noValidate>
+    <form ref={form} className="stack-16" onSubmit={(event) => void handleSubmit(event)} noValidate>
       <div className="stack-4">
         <label className="field">
           <span className="title-4">Email</span>

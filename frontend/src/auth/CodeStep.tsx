@@ -41,10 +41,14 @@ export function CodeStep({
   const [nextResend, setNextResend] = useState(resendAt);
   const left = useSecondsLeft(nextResend);
   const input = useRef<HTMLInputElement>(null);
+  const restart = useRef<HTMLButtonElement>(null);
 
+  // After an answer the focus returns to the code, or to the only way forward.
   useEffect(() => {
-    input.current?.focus();
-  }, []);
+    if (busy) return;
+    if (expired) restart.current?.focus();
+    else input.current?.focus();
+  }, [busy, expired]);
 
   async function run(action: (csrfToken: string) => Promise<void>) {
     setBusy(true);
@@ -61,7 +65,6 @@ export function CodeStep({
       }
     } finally {
       setBusy(false);
-      input.current?.focus();
     }
   }
 
@@ -92,7 +95,7 @@ export function CodeStep({
         <CodeInput
           value={code}
           invalid={error !== null}
-          disabled={expired}
+          disabled={expired || busy}
           inputRef={input}
           onChange={(value) => {
             setCode(value);
@@ -112,7 +115,12 @@ export function CodeStep({
         )}
         <div className="actions">
           {expired ? (
-            <button className="btn btn-primary button-md" type="button" onClick={onRestart}>
+            <button
+              ref={restart}
+              className="btn btn-primary button-md"
+              type="button"
+              onClick={onRestart}
+            >
               Начать заново
             </button>
           ) : (

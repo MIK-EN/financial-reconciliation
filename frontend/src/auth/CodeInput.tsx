@@ -22,7 +22,13 @@ export function CodeInput({
       <span className="code-box">
         <span className="code-cells" aria-hidden="true">
           {Array.from({ length: CODE_LENGTH }, (_, index) => (
-            <span key={index} className={index === value.length ? "code-cell next" : "code-cell"}>
+            <span
+              key={index}
+              // A full code keeps the last cell marked, so the focus stays visible.
+              className={
+                index === Math.min(value.length, CODE_LENGTH - 1) ? "code-cell next" : "code-cell"
+              }
+            >
               {value[index] ?? ""}
             </span>
           ))}

@@ -183,13 +183,12 @@ export function App() {
         signedIn = context.account !== null;
         setGuestCsrfToken(context.csrf_token);
         setAccount(context.account);
-        emailAuth.restore(context);
         if (window.location.pathname === "/account") {
           setScreen("account");
           if (context.account === null) setAccountMode("login");
         }
         // A reload between the letter and the code returns to the code.
-        if (context.account === null && context.pending_registration !== null) {
+        if (emailAuth.restore(context) !== null) {
           setAccountMode("login");
         }
         const runId =
@@ -428,7 +427,8 @@ export function App() {
 
   async function handleRegistered(registered: AccountContext) {
     setAccount(registered);
-    setGuestCsrfToken(null);
+    // The server ends the guest session only when its result moved to the account.
+    if (registered.current_run_id !== null) setGuestCsrfToken(null);
     if (readerSignIn) setReaderSignIn(false);
     else openAccount();
     const runId = run?.id ?? registered.current_run_id;
@@ -525,8 +525,9 @@ export function App() {
         ? { status: "ready", onClick: handleTelegramClick }
         : { status: telegram.status };
 
-  const registration = emailAuth.enabled
+  const registration = emailAuth.enabled || emailAuth.pending !== null
     ? {
+        enabled: emailAuth.enabled,
         runId: run?.status === "completed" && !run.saved_to_account ? run.id : null,
         pending: emailAuth.pending,
         getCsrfToken: ensureGuestCsrf,

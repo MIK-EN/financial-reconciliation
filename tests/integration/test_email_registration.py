@@ -34,7 +34,8 @@ def test_the_account_appears_only_after_the_code(test_engine: Engine) -> None:
         pending = db.scalars(select(PendingRegistration)).one()
         assert code not in pending.code_hmac and pending.password_hash != auth.PASSWORD
     state = client.get("/api/v1/context").json()["pending_registration"]
-    assert set(state) == {"expires_at", "resend_at"}
+    assert set(state) == {"expires_at", "resend_at", "resend_after"}
+    assert 0 < state["resend_after"] <= 60
 
     response = auth.confirm(client, headers, code)
 

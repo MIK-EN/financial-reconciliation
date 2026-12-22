@@ -109,6 +109,7 @@ test("the code step survives a reload and explains a wrong or expired code", asy
   }
   await confirm(page, otherCode(code));
   await expect(page.getByRole("alert")).toContainText("Код больше не действует");
+  await expect(page.getByRole("button", { name: "Начать заново" })).toBeFocused();
   await page.getByRole("button", { name: "Начать заново" }).click();
   await expect(page.getByLabel("Email", { exact: true })).toBeVisible();
 });
@@ -153,4 +154,48 @@ test("a paused sign-in says to wait", async ({ page }) => {
   }
   await page.getByRole("button", { name: "Войти", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("Слишком много запросов. Попробуйте через");
+});
+
+test("after sign-up without a result, sign-out and sign-in work without a reload", async ({
+  page,
+}) => {
+  const email = address("again");
+  await startRegistration(page, email);
+  await confirm(page, await codeFor(page, email));
+  await expect(page).toHaveURL(/\/account$/);
+
+  const loggedOut = page.waitForResponse((r) => r.url().includes("/auth/logout"));
+  await page.getByRole("button", { name: "Выйти" }).click();
+  await loggedOut;
+  await page.getByRole("button", { name: "Войти" }).first().click();
+  await page.getByLabel("Email или логин").fill(email);
+  await page.getByLabel("Пароль", { exact: true }).fill(PASSWORD);
+  await page.getByRole("button", { name: "Войти", exact: true }).click();
+  await expect(page).toHaveURL(/\/account$/);
+});
+
+test("a cancelled sign-up does not come back after a reload", async ({ page }) => {
+  await startRegistration(page, address("cancel"));
+  await page.getByRole("button", { name: "Отмена" }).click();
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Войти" }).first()).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Подтвердите почту" })).toHaveCount(0);
+});
+
+test("saving a result still offers Telegram, and a wrong code frames the cells", async ({
+  page,
+}) => {
+  await page.route("**/api/v1/auth/telegram/nonce", (route) =>
+    route.fulfill({ status: 503, json: { code: "telegram_unavailable", message: "x" } }),
+  );
+  await openSignIn(page);
+  await page.getByRole("button", { name: "Зарегистрироваться" }).click();
+  await expect(page.getByText("Вход через Telegram сейчас недоступен")).toBeVisible();
+  const email = address("frame");
+  await submitRegistration(page, email);
+  const cell = page.locator(".code-cell").first();
+  const calm = await cell.evaluate((node) => getComputedStyle(node).borderColor);
+  await confirm(page, otherCode(await codeFor(page, email)));
+  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(cell).not.toHaveCSS("border-color", calm);
 });

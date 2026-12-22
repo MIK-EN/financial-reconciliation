@@ -16,10 +16,12 @@ export function AccountPanel({
   const [signingUp, setSigningUp] = useState(false);
 
   if (registration !== null) {
-    if (form.mode === "register" || signingUp || registration.pending !== null) {
+    const signUp = form.mode === "register" || signingUp;
+    if (registration.pending !== null || (registration.enabled && signUp)) {
       return (
         <EmailRegistration
           {...registration}
+          telegram={form.telegram}
           onPending={(pending) => {
             // "Start again" on a restored code step returns to sign-up, not to sign-in.
             setSigningUp(true);
@@ -33,7 +35,9 @@ export function AccountPanel({
         />
       );
     }
-    return <AccountForm {...form} emailSignUp={() => setSigningUp(true)} />;
+    if (registration.enabled) {
+      return <AccountForm {...form} emailSignUp={() => setSigningUp(true)} />;
+    }
   }
   return <AccountForm {...form} />;
 }

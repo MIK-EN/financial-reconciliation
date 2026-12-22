@@ -49,7 +49,7 @@ function validate(mode: AccountMode, username: string, password: string): FieldE
   return errors;
 }
 
-function TelegramBlock({
+export function TelegramBlock({
   option,
   isRegister,
   busy,

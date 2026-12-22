@@ -13,7 +13,7 @@
   font-variant-numeric: tabular-nums;
 }
 .code-box:focus-within .code-cell.next { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
-.code-input[aria-invalid="true"] + .code-cells .code-cell { border-color: var(--danger-input); }
+.code-box:has(.code-input[aria-invalid="true"]) .code-cell { border-color: var(--danger-input); }
 /* Invisible but focusable, autofillable and clickable over the whole row. */
 .code-input {
   position: absolute;
