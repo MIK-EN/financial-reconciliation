@@ -46,3 +46,24 @@ export async function confirmRegistration(
 ): Promise<AccountContext> {
   return parseAccountContext(await post("/api/v1/auth/register/confirm", csrfToken, { code }));
 }
+
+export async function forgotPassword(email: string): Promise<void> {
+  await post("/api/v1/auth/password/forgot", null, { email });
+}
+
+/** The token travels in this body only, never in a URL. */
+export async function resetPassword(token: string, password: string): Promise<void> {
+  await post("/api/v1/auth/password/reset", null, { token, password });
+}
+
+export async function startAddingEmail(csrfToken: string, email: string): Promise<CodeSent> {
+  return codeSent(await post("/api/v1/account/email/start", csrfToken, { email }));
+}
+
+export async function confirmAddingEmail(csrfToken: string, code: string): Promise<string> {
+  const value = (await post("/api/v1/account/email/confirm", csrfToken, { code })) as {
+    email?: unknown;
+  } | null;
+  if (typeof value?.email !== "string") throw new Error("email response is invalid");
+  return value.email;
+}

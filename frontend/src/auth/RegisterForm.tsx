@@ -1,9 +1,11 @@
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, useState } from "react";
 
 import { WarningCircle } from "../components/Icons";
 import { startRegistration } from "./api";
+import { EmailField, looksLikeEmail } from "./EmailField";
 import { authErrorMessage } from "./errors";
 import { passwordError, PasswordField } from "./PasswordField";
+import { useRefocus } from "./useRefocus";
 
 export function RegisterForm({
   runId,
@@ -21,29 +23,19 @@ export function RegisterForm({
   const [errors, setErrors] = useState<{ email?: string; password?: string }>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const form = useRef<HTMLFormElement>(null);
-  const [failures, setFailures] = useState(0);
-
-  // Disabled controls drop the focus. Move it once per failed attempt, never
-  // while the person is typing the correction.
-  useEffect(() => {
-    if (failures === 0) return;
-    form.current
-      ?.querySelector<HTMLElement>('[aria-invalid="true"], button[type="submit"]')
-      ?.focus();
-  }, [failures]);
+  const { form, fail } = useRefocus();
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const found = {
-      email: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())
+      email: looksLikeEmail(email)
         ? undefined
         : "Введите адрес вида name@example.com.",
       password: passwordError(password),
     };
     setErrors(found);
     if (found.email !== undefined || found.password !== undefined) {
-      setFailures((count) => count + 1);
+      fail();
       return;
     }
     setBusy(true);
@@ -59,40 +51,22 @@ export function RegisterForm({
     } catch (caught) {
       setError(authErrorMessage(caught));
       setBusy(false);
-      setFailures((count) => count + 1);
+      fail();
     }
   }
 
   return (
     <form ref={form} className="stack-16" onSubmit={(event) => void handleSubmit(event)} noValidate>
-      <div className="stack-4">
-        <label className="field">
-          <span className="title-4">Email</span>
-          <input
-            className="input"
-            name="email"
-            type="email"
-            autoComplete="email"
-            maxLength={254}
-            required
-            autoFocus
-            value={email}
-            disabled={busy}
-            aria-invalid={errors.email !== undefined}
-            aria-describedby="email-note"
-            onChange={(event) => {
-              setEmail(event.target.value);
-              setErrors((current) => ({ ...current, email: undefined }));
-            }}
-          />
-        </label>
-        <span
-          id="email-note"
-          className={errors.email === undefined ? "caption-5 muted" : "caption-4 field-error"}
-        >
-          {errors.email ?? "Пришлём на него код подтверждения"}
-        </span>
-      </div>
+      <EmailField
+        value={email}
+        error={errors.email}
+        note="Пришлём на него код подтверждения"
+        disabled={busy}
+        onChange={(value) => {
+          setEmail(value);
+          setErrors((current) => ({ ...current, email: undefined }));
+        }}
+      />
       <PasswordField
         value={password}
         error={errors.password}

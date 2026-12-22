@@ -24,6 +24,7 @@ import type { AccountMode, TelegramOption } from "./components/AccountForm";
 import { AccountPanel } from "./auth/AccountPanel";
 import { useEmailAuth } from "./auth/useEmailAuth";
 import { authErrorMessage } from "./auth/errors";
+import { forgetSentAddress } from "./auth/sentAddress";
 import { clearDraft } from "./draft";
 import type { Extracted } from "./reader/api";
 import { ContinueLine } from "./reader/ContinueLine";
@@ -543,6 +544,7 @@ export function App() {
     setError(null);
     try {
       await logoutAccount(account.csrf_token);
+      forgetSentAddress();
       setAccount(null);
       handleHome();
       if (run?.status === "completed" && run.saved_to_account) {
@@ -662,6 +664,8 @@ export function App() {
           setAccount(null);
           openLogin();
         }}
+        emailAuthEnabled={emailAuth.enabled}
+        onEmailAdded={(email) => setAccount((current) => current && { ...current, email })}
       />
     );
   }

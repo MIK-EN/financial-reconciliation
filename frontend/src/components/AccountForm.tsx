@@ -21,6 +21,7 @@ interface AccountFormProps {
   intro?: string;
   /** Set when accounts are created by email: one field for email or username. */
   emailSignUp?: () => void;
+  onForgot?: () => void;
 }
 
 const USERNAME_PATTERN = /^[a-z0-9_]{3,32}$/;
@@ -94,6 +95,7 @@ export function AccountForm({
   telegram,
   intro,
   emailSignUp,
+  onForgot,
 }: AccountFormProps) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -189,6 +191,13 @@ export function AccountForm({
             {fieldErrors.password ?? (isRegister ? `Не короче ${PASSWORD_MIN} символов` : "")}
           </span>
         </label>
+        {onForgot === undefined ? null : (
+          <p className="body-6">
+            <button className="btn btn-ghost btn-sm button-sm" type="button" onClick={onForgot}>
+              Забыли пароль?
+            </button>
+          </p>
+        )}
         {error === null ? null : (
           <p className="message message-error body-6" role="alert">
             <WarningCircle />

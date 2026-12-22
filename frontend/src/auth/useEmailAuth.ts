@@ -19,6 +19,8 @@ function remember(dismissed: boolean) {
   }
 }
 
+export const dismissSignUp = () => remember(true);
+
 function wasDismissed(): boolean {
   try {
     return window.sessionStorage.getItem(DISMISSED) === "1";

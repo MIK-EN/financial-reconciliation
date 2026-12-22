@@ -1,9 +1,10 @@
-import { type ComponentProps, useState } from "react";
+import { type ComponentProps, useEffect, useRef, useState } from "react";
 
 import { AccountForm } from "../components/AccountForm";
 import { EmailRegistration, type RegistrationProps } from "./EmailRegistration";
+import { ForgotPassword } from "./ForgotPassword";
 
-type FormProps = Omit<ComponentProps<typeof AccountForm>, "emailSignUp">;
+type FormProps = Omit<ComponentProps<typeof AccountForm>, "emailSignUp" | "onForgot">;
 
 /**
  * The sign-in and sign-up card. Without email auth (`registration` is null) it is
@@ -14,6 +15,16 @@ export function AccountPanel({
   ...form
 }: FormProps & { registration: RegistrationProps | null }) {
   const [signingUp, setSigningUp] = useState(false);
+  const [forgot, setForgot] = useState(false);
+  const wasForgot = useRef(false);
+
+  // "Back" removes the focused button: return to the first field of the sign-in.
+  useEffect(() => {
+    if (!forgot && wasForgot.current) {
+      document.querySelector<HTMLInputElement>('input[name="username"]')?.focus();
+    }
+    wasForgot.current = forgot;
+  }, [forgot]);
 
   if (registration !== null) {
     const signUp = form.mode === "register" || signingUp;
@@ -38,7 +49,15 @@ export function AccountPanel({
       );
     }
     if (registration.enabled) {
-      return <AccountForm {...form} emailSignUp={() => setSigningUp(true)} />;
+      return forgot ? (
+        <ForgotPassword onBack={() => setForgot(false)} />
+      ) : (
+        <AccountForm
+          {...form}
+          emailSignUp={() => setSigningUp(true)}
+          onForgot={() => setForgot(true)}
+        />
+      );
     }
   }
   return <AccountForm {...form} />;
