@@ -23,6 +23,7 @@ from english_for_developers.accounts.pending import (
     MAX_CODE_ATTEMPTS,
     RESEND_COOLDOWN,
 )
+from english_for_developers.accounts.security_events import add_event, name_hash, record_failure
 from english_for_developers.accounts.sessions import (
     hash_session_token,
     issue_csrf_secret,
@@ -37,6 +38,10 @@ from english_for_developers.storage.email_models import PendingRegistration
 from english_for_developers.storage.models import BrowserSession, OnboardingRun, User
 
 KIND = "register_code"
+
+
+class _AddressTaken(Exception):
+    pass
 
 
 def _expired() -> ApiError:
@@ -177,6 +182,7 @@ def start(
             created_at=now,
         )
         db.add(pending)
+        add_event(db, "auth.register.started", meta=name_hash(settings.auth_pepper, email))
         _issue_code(db, settings, pending, now)
 
 
@@ -236,15 +242,35 @@ def confirm(
         raise _expired()
     matches = secrets.compare_digest(_code_hmac(settings, claimed.id, code), claimed.code_hmac)
     if claimed.inert or not matches:
+        record_failure(db, "auth.register.failed")
         raise _expired() if claimed.attempts >= MAX_CODE_ATTEMPTS else _invalid()
 
     token = issue_session_token()
+    try:
+        return _create_account(
+            db, claimed.id, claimed.code_hmac, token, guest_token, auth_token, csrf_token, ttl_days
+        )
+    except _AddressTaken:  # Another browser confirmed this address first.
+        record_failure(db, "auth.register.failed")
+        raise _invalid() from None
+
+
+def _create_account(
+    db: Session,
+    claimed_id: UUID,
+    claimed_hmac: str,
+    token: str,
+    guest_token: str | None,
+    auth_token: str | None,
+    csrf_token: str | None,
+    ttl_days: int,
+) -> tuple[AccountContext, str]:
     with db.begin():
         guest = _guest(db, guest_token, auth_token, csrf_token, lock=True)
         pending = _pending(db, guest.id)
         now = datetime.now(UTC)
         # A resend or a new start may have replaced the code meanwhile.
-        if pending is None or pending.id != claimed.id or pending.code_hmac != claimed.code_hmac:
+        if pending is None or pending.id != claimed_id or pending.code_hmac != claimed_hmac:
             raise _expired()
         user_id = db.scalar(
             insert(User)
@@ -258,8 +284,8 @@ def confirm(
             .on_conflict_do_nothing(index_elements=[User.email])
             .returning(User.id)
         )
-        if user_id is None:  # Another browser confirmed this address first.
-            raise _invalid()
+        if user_id is None:
+            raise _AddressTaken
         user = db.scalars(select(User).where(User.id == user_id).with_for_update()).one()
         attached = pending.run_id is not None and attach_completed_run(
             db, user, guest, pending.run_id, now
@@ -277,6 +303,7 @@ def confirm(
         record_event(db, user.id, "login", auth.id, now)
         cancel(db, pending.id)
         db.delete(pending)
+        add_event(db, "auth.register.confirmed", user.id)
         context = AccountContext(
             user_id=user.id,
             username=None,

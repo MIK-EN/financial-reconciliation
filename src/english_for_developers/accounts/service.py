@@ -16,6 +16,7 @@ from english_for_developers.accounts.passwords import (
     normalize_username,
     verify_password,
 )
+from english_for_developers.accounts.security_events import name_hash, record_failure
 from english_for_developers.accounts.sessions import (
     hash_session_token,
     issue_csrf_secret,
@@ -106,11 +107,18 @@ def login(
     stored = credentials.password_hash if credentials else None
     password_hash = stored or _DUMMY_PASSWORD_HASH
     key = login_key(pepper, credentials.id if credentials else None, identifier) if pepper else ""
+    user_id = credentials.id if credentials else None
+    meta = name_hash(pepper, identifier)
     with hashing_slot():  # A busy answer must not count as a failed attempt.
         if key:
-            reserve_attempt(db, key)
+            try:
+                reserve_attempt(db, key)
+            except ApiError:
+                record_failure(db, "auth.login.delayed", user_id, meta)
+                raise
         verified = verify_password(password, password_hash)
     if credentials is None or stored is None or not verified:
+        record_failure(db, "auth.login.failed", user_id, meta)
         raise ApiError(401, "invalid_credentials", "Invalid username or password")
     token = issue_session_token()
     with db.begin():
