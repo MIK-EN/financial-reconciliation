@@ -25,11 +25,17 @@ def decrypt_secret(settings: EmailSettings, payload: bytes) -> str:
 
 
 def reserve(session: Session, settings: EmailSettings, kind: str, now: datetime) -> bool:
-    """Take one letter of today's capacity; also used where no letter may be sent."""
-    cap = settings.daily_cap
-    limit = cap if kind in RESERVED_KINDS else cap * UNRESERVED_PERCENT // 100
+    """Take one letter of today's capacity; also used where no letter may be sent.
+
+    Two separate counters: sign-up cannot use the reset share, and cannot learn
+    from its own refusals whether a reset letter went to some address.
+    """
+    signup = settings.daily_cap * UNRESERVED_PERCENT // 100
+    pool, limit = (
+        ("reset", settings.daily_cap - signup) if kind in RESERVED_KINDS else ("signup", signup)
+    )
     window = timedelta(days=1)
-    return consume(session, "mail_day", "all", limit=limit, window=window, now=now) is None
+    return consume(session, "mail_day", pool, limit=limit, window=window, now=now) is None
 
 
 def enqueue(
