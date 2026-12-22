@@ -1,4 +1,4 @@
-import { type ComponentProps, useState } from "react";
+import { type ComponentProps, useEffect, useRef, useState } from "react";
 
 import { AccountForm } from "../components/AccountForm";
 import { EmailRegistration, type RegistrationProps } from "./EmailRegistration";
@@ -16,6 +16,15 @@ export function AccountPanel({
 }: FormProps & { registration: RegistrationProps | null }) {
   const [signingUp, setSigningUp] = useState(false);
   const [forgot, setForgot] = useState(false);
+  const wasForgot = useRef(false);
+
+  // "Back" removes the focused button: return to the first field of the sign-in.
+  useEffect(() => {
+    if (!forgot && wasForgot.current) {
+      document.querySelector<HTMLInputElement>('input[name="username"]')?.focus();
+    }
+    wasForgot.current = forgot;
+  }, [forgot]);
 
   if (registration !== null) {
     const signUp = form.mode === "register" || signingUp;

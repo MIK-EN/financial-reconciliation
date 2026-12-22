@@ -110,7 +110,11 @@ export function AccountDashboard({
         <p className="body-6 muted">Немного практики каждый день.</p>
         {error && <p role="alert">{error}</p>}
         {emailAuthEnabled && account.email === null && (
-          <AddEmail csrfToken={account.csrf_token} onAdded={onEmailAdded} />
+          <AddEmail
+            csrfToken={account.csrf_token}
+            onAdded={onEmailAdded}
+            onExpired={onExpired}
+          />
         )}
         <CabinetBank
           csrfToken={account.csrf_token}

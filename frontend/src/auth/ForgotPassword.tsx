@@ -4,6 +4,7 @@ import { WarningCircle } from "../components/Icons";
 import { forgotPassword } from "./api";
 import { EmailField, looksLikeEmail } from "./EmailField";
 import { authErrorMessage } from "./errors";
+import { useRefocus } from "./useRefocus";
 import "./auth.css";
 
 export function ForgotPassword({ onBack }: { onBack: () => void }) {
@@ -12,11 +13,13 @@ export function ForgotPassword({ onBack }: { onBack: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
+  const { form, fail } = useRefocus();
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!looksLikeEmail(email)) {
       setFieldError("Введите адрес вида name@example.com.");
+      fail();
       return;
     }
     setBusy(true);
@@ -26,6 +29,7 @@ export function ForgotPassword({ onBack }: { onBack: () => void }) {
       setSent(true);
     } catch (caught) {
       setError(authErrorMessage(caught));
+      fail();
     } finally {
       setBusy(false);
     }
@@ -48,7 +52,7 @@ export function ForgotPassword({ onBack }: { onBack: () => void }) {
           </div>
         </>
       ) : (
-        <form className="stack-16" onSubmit={(event) => void handleSubmit(event)} noValidate>
+        <form ref={form} className="stack-16" onSubmit={(event) => void handleSubmit(event)} noValidate>
           <EmailField
             value={email}
             error={fieldError}

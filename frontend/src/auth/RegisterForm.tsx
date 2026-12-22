@@ -1,10 +1,11 @@
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, useState } from "react";
 
 import { WarningCircle } from "../components/Icons";
 import { startRegistration } from "./api";
 import { EmailField, looksLikeEmail } from "./EmailField";
 import { authErrorMessage } from "./errors";
 import { passwordError, PasswordField } from "./PasswordField";
+import { useRefocus } from "./useRefocus";
 
 export function RegisterForm({
   runId,
@@ -22,17 +23,7 @@ export function RegisterForm({
   const [errors, setErrors] = useState<{ email?: string; password?: string }>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const form = useRef<HTMLFormElement>(null);
-  const [failures, setFailures] = useState(0);
-
-  // Disabled controls drop the focus. Move it once per failed attempt, never
-  // while the person is typing the correction.
-  useEffect(() => {
-    if (failures === 0) return;
-    form.current
-      ?.querySelector<HTMLElement>('[aria-invalid="true"], button[type="submit"]')
-      ?.focus();
-  }, [failures]);
+  const { form, fail } = useRefocus();
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -44,7 +35,7 @@ export function RegisterForm({
     };
     setErrors(found);
     if (found.email !== undefined || found.password !== undefined) {
-      setFailures((count) => count + 1);
+      fail();
       return;
     }
     setBusy(true);
@@ -60,7 +51,7 @@ export function RegisterForm({
     } catch (caught) {
       setError(authErrorMessage(caught));
       setBusy(false);
-      setFailures((count) => count + 1);
+      fail();
     }
   }
 

@@ -663,7 +663,7 @@ export function App() {
           openLogin();
         }}
         emailAuthEnabled={emailAuth.enabled}
-        onEmailAdded={(email) => setAccount({ ...account, email })}
+        onEmailAdded={(email) => setAccount((current) => current && { ...current, email })}
       />
     );
   }

@@ -1,4 +1,4 @@
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 
 import { ApiRequestError, getContext } from "../api";
 import { FlowShell } from "../components/FlowShell";
@@ -6,23 +6,35 @@ import { WarningCircle } from "../components/Icons";
 import { resetPassword } from "./api";
 import { authErrorMessage } from "./errors";
 import { passwordError, PasswordField } from "./PasswordField";
+import { dismissSignUp } from "./useEmailAuth";
+import { useRefocus } from "./useRefocus";
 import "./auth.css";
+
+const TOKEN = /^[A-Za-z0-9_-]{1,128}$/;
 
 /** A separate page: it runs without the main app and its third-party scripts. */
 export function ResetPassword({ token }: { token: string | null }) {
   const [password, setPassword] = useState("");
   const [fieldError, setFieldError] = useState<string>();
   const [error, setError] = useState<string | null>(null);
-  const [dead, setDead] = useState(false);
+  // A mail program may glue punctuation to the link: that token can never work.
+  const [dead, setDead] = useState(token !== null && !TOKEN.test(token));
+  const { form, fail } = useRefocus();
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [signedInAs, setSignedInAs] = useState<string | null>(null);
+
+  // A sign-up left unfinished must not come back over the sign-in that follows.
+  useEffect(() => dismissSignUp(), []);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const invalid = passwordError(password);
     setFieldError(invalid);
-    if (invalid !== undefined || token === null) return;
+    if (invalid !== undefined || token === null) {
+      fail();
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -39,6 +51,7 @@ export function ResetPassword({ token }: { token: string | null }) {
         setDead(true);
       } else {
         setError(authErrorMessage(caught));
+        fail();
       }
     } finally {
       setBusy(false);
@@ -69,7 +82,7 @@ export function ResetPassword({ token }: { token: string | null }) {
           <>
             <p className="body-6" role="alert">
               {dead
-                ? "Ссылка больше не действует. Запросите новую на экране входа."
+                ? "Ссылка больше не действует. Если вы уже сохраняли новый пароль, войдите с ним, иначе запросите новую ссылку на экране входа."
                 : "Откройте ссылку из письма ещё раз: страница не хранит её после обновления."}
             </p>
             <a className="btn btn-secondary button-md" href="/account">
@@ -77,7 +90,7 @@ export function ResetPassword({ token }: { token: string | null }) {
             </a>
           </>
         ) : (
-          <form className="stack-16" onSubmit={(event) => void handleSubmit(event)} noValidate>
+          <form ref={form} className="stack-16" onSubmit={(event) => void handleSubmit(event)} noValidate>
             <PasswordField
               value={password}
               error={fieldError}

@@ -174,6 +174,12 @@ test("a username account adds an email in the cabinet", async ({ page, browser }
   await page.getByRole("button", { name: "Добавить почту" }).click();
   await page.getByLabel("Email", { exact: true }).fill(email);
   await page.getByRole("button", { name: "Получить код" }).click();
+  await expect(page.getByLabel("Код из письма")).toBeFocused();
+  // The same address again within the cooldown, and a reload: the code stays reachable.
+  await page.getByRole("button", { name: "Изменить адрес" }).click();
+  await page.getByRole("button", { name: "Получить код" }).click();
+  await expect(page.getByLabel("Код из письма")).toBeFocused();
+  await page.reload();
   await page.getByLabel("Код из письма").fill(await code(page, email));
   await page.getByRole("button", { name: "Подтвердить" }).click();
 
@@ -181,4 +187,34 @@ test("a username account adds an email in the cabinet", async ({ page, browser }
   await page.reload();
   await expect(page.getByRole("heading", { name: "Личный кабинет" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Добавьте почту" })).toHaveCount(0);
+});
+
+test("an unfinished sign-up does not take the place of the sign-in after a reset", async ({
+  page,
+}) => {
+  const email = address("stale");
+  await register(page, email);
+  await signOut(page);
+  // The address is taken, so this code can never match; the screen hints at a reset.
+  await openSignIn(page);
+  await page.getByRole("button", { name: "Зарегистрироваться" }).click();
+  await page.getByLabel("Email", { exact: true }).fill(email);
+  await page.getByLabel("Пароль", { exact: true }).fill(PASSWORD);
+  await page.getByRole("button", { name: "Получить код" }).click();
+  await page.getByRole("button", { name: "Отмена" }).click();
+
+  const link = await requestLink(page, email);
+  await page.getByRole("button", { name: "Вернуться ко входу" }).click();
+  await expect(page.getByLabel("Email или логин")).toBeFocused();
+  const other = await page.context().newPage();
+  await other.goto(link);
+  await setNewPassword(other);
+  await other.getByRole("link", { name: "Войти" }).click();
+  await expect(other.getByLabel("Email или логин")).toBeVisible();
+  await other.close();
+});
+
+test("a damaged link says so instead of blaming the password", async ({ page }) => {
+  await page.goto(`${EMAIL_APP}/reset-password#abc.`);
+  await expect(page.getByRole("alert")).toContainText("Ссылка больше не действует");
 });
