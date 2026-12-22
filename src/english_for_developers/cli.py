@@ -13,6 +13,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from english_for_developers.content.importer import import_bundle
 from english_for_developers.content.schema import ContentBundle
 from english_for_developers.content.validation import validate_bundle
+from english_for_developers.mail.command import run_mailer
 from english_for_developers.reader.dictionary import (
     import_dictionary,
     prepare,
@@ -60,6 +61,9 @@ def _parser() -> argparse.ArgumentParser:
             "directory", type=Path, nargs="?", default=Path("content/dictionary")
         )
 
+    mail = groups.add_parser("mail", help="send queued letters")
+    mail.add_subparsers(dest="command", required=True).add_parser("run")
+
     sessions = groups.add_parser("sessions", help="manage browser sessions")
     session_commands = sessions.add_subparsers(dest="command", required=True)
     session_commands.add_parser("cleanup", help="delete anonymous onboarding data past retention")
@@ -82,6 +86,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         if args.group == "sessions":
             return _cleanup_sessions()
+
+        if args.group == "mail":
+            return run_mailer()
 
         if args.group == "trainer":
             return _trainer_command(args)

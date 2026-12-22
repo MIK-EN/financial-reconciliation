@@ -48,7 +48,11 @@ EXPECTED_ORIGIN="http://127.0.0.1:5173" \
   uv run --locked uvicorn english_for_developers.app:create_app --factory \
   --host 127.0.0.1 --port "$BACKEND_PORT" &
 BACKEND_PID=$!
-trap 'kill "$BACKEND_PID" 2>/dev/null || true' EXIT INT TERM
+
+echo "→ Отправитель писем"
+uv run --locked python -m english_for_developers.cli mail run &
+MAILER_PID=$!
+trap 'kill "$BACKEND_PID" "$MAILER_PID" 2>/dev/null || true' EXIT INT TERM
 
 echo "→ Frontend: $FRONTEND_URL"
 cd frontend
