@@ -95,9 +95,10 @@ asset=$(grep -oE '/assets/[A-Za-z0-9._-]+\.js' "$WORKDIR/body" | head -n 1 || tr
 expect_status "$asset" 200
 
 # Flag off, no SMTP: an email account made before a rollback still signs in and
-# resets its password, the backup job reports, and the limits answer 429.
+# resets its password, cleanup reports, and the limits answer 429.
 echo "stack-smoke: email auth with the flag off"
 dc exec -T backend python - <scripts/ci/seed_email_account.py
 python3 scripts/ci/email_rollback_smoke.py "$BASE" || fail "email rollback checks failed"
-dc run --rm cleanup | grep -q 'letters=0 events=0' || fail "cleanup: new counters are missing"
+report=$(dc run --rm cleanup) || fail "cleanup failed"
+grep -q 'letters=0 events=0' <<<"$report" || fail "cleanup: new counters are missing"
 echo "stack-smoke: OK"

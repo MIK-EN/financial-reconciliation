@@ -13,9 +13,9 @@ dc() { docker compose --env-file .env.production -f deploy/compose.production.ya
 ## Состав стека
 
 - `Dockerfile`: стадии `frontend-build` (Vite), `proxy` (`nginx:1.28-alpine`), `backend` (`python:3.13-slim`, uid `10001`, один worker uvicorn, `--no-access-log --proxy-headers`).
-- `deploy/compose.production.yaml`: проект `english-for-developers-prod`; `postgres` (`postgres:17`, том `postgres_data`), `backend`, `proxy`; one-shot `migrate`, `import-content`, `cleanup` в профиле `release` (`up` их не запускает).
+- `deploy/compose.production.yaml`: проект `english-for-developers-prod`; `postgres` (`postgres:17`, том `postgres_data`), `backend`, `mailer` (образ backend, `cli mail run`), `proxy`; one-shot `migrate`, `import-content`, `cleanup` в профиле `release` (`up` их не запускает).
 - `deploy/nginx.conf`: proxy, статика, лимиты, формат логов; `deploy/trusted-proxies.conf`: доверенные upstream (по умолчанию пусто).
-- `scripts/backup.sh`, `scripts/restore.sh`: копия и восстановление в новую БД; `scripts/vps-job.sh` (backup/cleanup по cron), `scripts/vps-deploy.sh` (выпуск).
+- `scripts/backup.sh`, `scripts/restore.sh`: копия и восстановление в новую БД; `scripts/vps-job.sh` (backup/cleanup/mail-check по cron), `scripts/vps-deploy.sh` (выпуск).
 
 ## Переменные окружения
 
@@ -27,26 +27,35 @@ dc() { docker compose --env-file .env.production -f deploy/compose.production.ya
 
 **Переменные** (`.env.production`; значения с пробелами — в кавычках, файл читает shell): `EMAIL_AUTH_ENABLED`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_TLS` (`starttls`|`ssl`), `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM` (`'English for Developers <no-reply@example.ru>'`), `MAIL_DAILY_CAP`, `PUBLIC_BASE_URL` (`https://<DOMAIN>`), `AUTH_PEPPER` (`openssl rand -hex 32`), `OUTBOX_KEY` (`openssl rand -base64 32 | tr '+/' '-_'`). `AUTH_PEPPER` и `OUTBOX_KEY` в бэкап БД не попадают: храните их отдельно.
 
+**На VPS** команды ниже выполняйте с образами выпуска, иначе compose возьмёт локальные `:local`:
+
+```bash
+export BACKEND_IMAGE=ghcr.io/mik-en/efd-backend:$(cat .deployed-sha) PROXY_IMAGE=ghcr.io/mik-en/efd-proxy:$(cat .deployed-sha)
+```
+
+Новые значения из `.env.production` подхватывает только `dc up -d`, не `dc restart`.
+
 **Порядок включения:** миграция `0009` → выпуск с флагом `false` → DNS → настройки почты (`dc up -d mailer`) → `EMAIL_AUTH_ENABLED=true`, `dc up -d backend mailer`.
 
 **DNS** у домена отправителя (значения даёт провайдер): SPF (`TXT`, `v=spf1 include:<провайдер> -all`), DKIM (`TXT` `<selector>._domainkey`), DMARC (`TXT` `_dmarc`, начать с `v=DMARC1; p=none; rua=mailto:<ящик>`, после проверки отчётов — `quarantine`).
 
 **Откат:** `EMAIL_AUTH_ENABLED=false`, `dc up -d backend mailer`. Ключи и SMTP из env не удалять: ими досылается очередь и проверяются выданные коды. Откат **кода** на версию без входа по почте после появления email-аккаунтов не поддерживается (они не смогут войти), миграцию не откатывать — только исправление вперёд.
 
-**Ротация.** `AUTH_PEPPER`: сменить и перезапустить backend; недействительными становятся выданные коды и счётчики лимитов, пароли и сессии не затрагиваются. `OUTBOX_KEY`: сначала дождаться пустой очереди (`mail-check`: `queued=0`), затем сменить и перезапустить backend и mailer; письма со старым ключом не расшифруются и умрут после повторов.
+**Ротация.** `AUTH_PEPPER`: сменить и пересоздать (`dc up -d backend mailer`); недействительными становятся выданные коды и счётчики лимитов, пароли и сессии не затрагиваются. `OUTBOX_KEY`: выключить флаг, дождаться пустой очереди (`mail-check`: `queued=0`), сменить ключ, `dc up -d backend mailer`, вернуть флаг; письма со старым ключом не расшифруются и умрут после повторов.
 
-**Очередь.** `scripts/vps-job.sh mail-check` (cron каждые 5 минут, лог `efd-jobs.log`) печатает `mail ok|ALERT: queued= oldest= dead= signup= reset=` и выходит с кодом 1, если письмо ждёт дольше 5 минут, за сутки есть `dead` или дневной лимит израсходован больше чем на 80%. Уведомление куда-либо не настроено (канал не выбран) — смотрите лог.
+**Очередь.** `scripts/vps-job.sh mail-check` (cron каждые 5 минут, лог `efd-jobs.log`) печатает `mail ok|ALERT: queued= oldest= dead= signup= reset=` и выходит с кодом 1, если письмо ждёт дольше 5 минут, за сутки есть `dead` или дневной лимит израсходован больше чем на 80%. Уведомление куда-либо не настроено (канал не выбран) — смотрите лог. Состояние самого процесса `mail-check` не проверяет: смотрите `dc ps mailer`.
 
 - **Письма не доходят:** `dc ps mailer` (healthy), `dc logs mailer | grep mail\.` — `mail.disabled` значит нет SMTP-настроек; `mail.retry … code=535` — пароль, `code=550`/`554` — отказ получателя или отправителя (SPF/DKIM/DMARC, репутация); без ошибок, но не приходит — спам-папка и панель провайдера.
 - **Очередь растёт:** mailer остановлен или unhealthy (`dc restart mailer`), провайдер отвечает медленно или отказывает (коды в логе). Просроченные письма отменяются сами, повторная отправка безопасна (возможен дубликат).
-- **Дневной лимит исчерпан:** регистрация отвечает `503 mail_unavailable`, `forgot` — 202 без письма. Счётчики раздельные: 80% регистрации, 20% сбросу. Убедитесь по `security_events`, что это не атака, затем поднимите `MAIL_DAILY_CAP` в пределах тарифа и перезапустите backend и mailer.
+- **Дневной лимит исчерпан:** регистрация отвечает `503 mail_unavailable`, `forgot` — 202 без письма. Счётчики раздельные: 80% регистрации, 20% сбросу. Убедитесь по `security_events`, что это не атака, затем поднимите `MAIL_DAILY_CAP` в пределах тарифа и выполните `dc up -d backend mailer`.
 
 **События и метрики.** Логи backend: `auth.register.started|confirmed|failed`, `auth.login.failed|delayed`, `auth.reset.requested|completed`, `auth.email.started|confirmed|failed`; mailer: `mail.sent|retry|dead|expired`. Без адресов, IP, кодов и токенов. Для разбора «что было с аккаунтом» — таблица `security_events` (90 дней):
 
 ```bash
-dc exec -T postgres psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c \
-  "SELECT date_trunc('hour', created_at) AS hour, kind, count(*) FROM security_events
-   WHERE created_at > now() - interval '7 days' GROUP BY 1, 2 ORDER BY 1, 2"
+dc exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f -' <<'SQL'
+SELECT date_trunc('hour', created_at) AS hour, kind, count(*) FROM security_events
+WHERE created_at > now() - interval '7 days' GROUP BY 1, 2 ORDER BY 1, 2;
+SQL
 ```
 
 ## Вход через Telegram
@@ -199,7 +208,7 @@ PGUSER=english_dev PGDATABASE=english_for_developers PG_EXEC="docker exec -i eng
 
 ### Восстановление production (вручную)
 
-Автоматического нет. Порядок: остановить `proxy` и `backend` → свежей копией через `restore.sh` восстановить в НОВОЕ имя БД → проверить по списку выше → указать новое имя в `POSTGRES_DB` → запустить `backend`, затем `proxy` → старую БД хранить до подтверждения.
+Автоматического нет. Порядок: остановить `proxy`, `backend` и `mailer` → свежей копией через `restore.sh` восстановить в НОВОЕ имя БД → проверить по списку выше → указать новое имя в `POSTGRES_DB` → `dc up -d backend mailer`, затем `proxy` → старую БД хранить до подтверждения.
 
 ### Откат схемы и контента
 
@@ -352,7 +361,7 @@ for ip in 1.1.1.1 2.2.2.2 3.3.3.3 4.4.4.4 5.5.5.5 6.6.6.6 7.7.7.7 8.8.8.8; do cu
 
 ### Расписание
 
-Backup 03:15 и cleanup 03:45 (время сервера, на VPS — UTC): дамп снимается до удаления сессий. Вариант с `/etc/cron.d` (файл `deploy/vps/efd.cron`, имя без точки, владелец root, права 644; замените `deploy` и путь checkout на реальные):
+Backup 03:15 и cleanup 03:45 (время сервера, на VPS — UTC): дамп снимается до удаления сессий; `mail-check` — каждые 5 минут. После изменения `efd.cron` переустановите его на сервере. Вариант с `/etc/cron.d` (файл `deploy/vps/efd.cron`, имя без точки, владелец root, права 644; замените `deploy` и путь checkout на реальные):
 
 ```bash
 sudo install -m 644 deploy/vps/efd.cron /etc/cron.d/english-for-developers

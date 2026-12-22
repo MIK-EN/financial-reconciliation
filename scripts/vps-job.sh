@@ -80,6 +80,15 @@ set -a
 . "$ENV_FILE"
 set +a
 
+# The images of the last successful deploy (see vps-deploy.sh); without the
+# state file compose uses the locally built ones.
+STATE_FILE="${DEPLOY_STATE_FILE:-.deployed-sha}"
+if [ -z "${BACKEND_IMAGE:-}" ] && [ -s "$STATE_FILE" ]; then
+  IMAGE_PREFIX="${DEPLOY_IMAGE_PREFIX:-ghcr.io/mik-en/efd}"
+  tag="$(head -n 1 "$STATE_FILE")"
+  export BACKEND_IMAGE="$IMAGE_PREFIX-backend:$tag" PROXY_IMAGE="$IMAGE_PREFIX-proxy:$tag"
+fi
+
 # deploy/compose.vps.yaml is optional (introduced separately on the VPS).
 COMPOSE=(docker compose --env-file "$ENV_FILE" -f deploy/compose.production.yaml)
 if [ -f deploy/compose.vps.yaml ]; then

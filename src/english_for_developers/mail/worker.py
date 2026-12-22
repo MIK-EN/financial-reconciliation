@@ -172,12 +172,14 @@ def run(
         logger.warning("mail.disabled SMTP is not configured; nothing will be sent")
     while not stop.is_set():
         try:
-            heartbeat.touch()  # Stale when the loop hangs or the database fails.
             if not settings.smtp_host:
                 expire(factory, _now())
-                stop.wait(DISABLED_SECONDS)
-            elif not process_one(factory, settings):
-                stop.wait(IDLE_SECONDS)
+                pause = DISABLED_SECONDS
+            else:
+                pause = 0.0 if process_one(factory, settings) else IDLE_SECONDS
+            # After the database answered: stale when it fails or the loop hangs.
+            heartbeat.touch()
+            stop.wait(pause)
         except Exception as error:
             logger.error("mail.worker_error error=%s", type(error).__name__)
             stop.wait(ERROR_SECONDS)

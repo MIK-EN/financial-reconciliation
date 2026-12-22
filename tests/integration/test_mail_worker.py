@@ -20,7 +20,7 @@ from uuid import uuid4
 
 import pytest
 from cryptography.fernet import Fernet
-from sqlalchemy import Engine, select
+from sqlalchemy import Engine, create_engine, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from english_for_developers.email_settings import EmailSettings
@@ -312,3 +312,16 @@ def test_the_process_stops_on_sigterm(test_engine: Engine) -> None:
     finally:
         process.kill()
         process.communicate()
+
+
+def test_a_failing_database_leaves_no_heartbeat(tmp_path: Path) -> None:
+    broken = sessionmaker(
+        bind=create_engine("postgresql+psycopg://x:x@127.0.0.1:1/x?connect_timeout=1")
+    )
+    stop, heartbeat = Event(), tmp_path / "alive"
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        running = pool.submit(worker.run, broken, SETTINGS, stop, heartbeat=heartbeat)
+        sleep(0.5)
+        stop.set()
+        running.result(timeout=10)
+    assert not heartbeat.exists()

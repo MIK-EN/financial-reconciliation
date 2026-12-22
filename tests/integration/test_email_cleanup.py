@@ -1,13 +1,14 @@
 """Retention of the email auth tables."""
 
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from uuid import uuid4
 
-from sqlalchemy import select
+from sqlalchemy import Engine, select, text
 from sqlalchemy.orm import Session
 
 from english_for_developers.storage.cleanup import cleanup_expired_sessions
-from english_for_developers.storage.email_cleanup import EmailCleanup
+from english_for_developers.storage.email_cleanup import EmailCleanup, cleanup_email_rows
 from english_for_developers.storage.email_models import (
     AuthThrottle,
     EmailOutbox,
@@ -105,3 +106,27 @@ def test_cleanup_removes_only_outdated_email_rows(db_session: Session) -> None:
     assert result.email == EmailCleanup(pending=2, resets=1, throttle=1, letters=2, events=1)
     assert (waiting.status, waiting.payload) == ("cancelled", None)
     assert len(db_session.scalars(select(AuthThrottle)).all()) == 2
+
+
+def test_cleanup_skips_a_row_a_request_holds(test_engine: Engine) -> None:
+    old = AuthThrottle(scope="reset_to", key_hmac="held", window_start=NOW - AGES[1], count=1)
+    with Session(test_engine) as db, db.begin():
+        db.add(old)
+    with Session(test_engine) as holder, holder.begin():
+        holder.scalars(select(AuthThrottle).with_for_update()).one()
+        with Session(test_engine) as db, db.begin():
+            db.execute(text("SET LOCAL lock_timeout = '2s'"))
+            assert cleanup_email_rows(db, NOW).throttle == 0
+    with Session(test_engine) as db, db.begin():
+        assert cleanup_email_rows(db, NOW).throttle == 1
+
+
+def test_the_mail_check_query_runs_on_the_real_schema(db_session: Session) -> None:
+    script = (Path(__file__).parents[2] / "scripts" / "vps-job.sh").read_text()
+    query = script.split('  query="', 1)[1].split('"\n', 1)[0]
+    # The script compares with the database clock, so the letters are of today.
+    today = NOW - datetime.now(UTC)
+    db_session.add_all([_letter("queued", today), _letter("dead", today)])
+    db_session.flush()
+    queued, _oldest, dead, signup, reset = db_session.execute(text(query)).one()
+    assert (queued, dead, signup, reset) == (1, 1, 0, 0)
