@@ -4,6 +4,8 @@ import { createRoot } from "react-dom/client";
 import "@fontsource-variable/manrope";
 
 import { App } from "./App";
+import { ResetPassword } from "./auth/ResetPassword";
+import { takeResetToken } from "./auth/resetLink";
 import { Trainer } from "./trainer/Trainer";
 import "./styles.css";
 
@@ -13,8 +15,18 @@ if (root === null) {
   throw new Error("Root element is missing");
 }
 
+// Before rendering: the token leaves the address bar once, and the reset page
+// never starts the app with its third-party scripts.
+const resetToken = takeResetToken();
+
 createRoot(root).render(
   <StrictMode>
-    {window.location.pathname === "/trainer" ? <Trainer /> : <App />}
+    {resetToken !== undefined ? (
+      <ResetPassword token={resetToken} />
+    ) : window.location.pathname === "/trainer" ? (
+      <Trainer />
+    ) : (
+      <App />
+    )}
   </StrictMode>,
 );

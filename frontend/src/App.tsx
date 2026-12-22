@@ -662,6 +662,8 @@ export function App() {
           setAccount(null);
           openLogin();
         }}
+        emailAuthEnabled={emailAuth.enabled}
+        onEmailAdded={(email) => setAccount({ ...account, email })}
       />
     );
   }

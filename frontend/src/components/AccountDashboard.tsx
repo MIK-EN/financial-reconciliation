@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { getAccountStats, type AccountStats } from "../account-api";
+import { AddEmail } from "../auth/AddEmail";
 import { ApiRequestError } from "../api";
 import type { AccountContext } from "../types";
 import { FlowShell } from "./FlowShell";
@@ -33,6 +34,8 @@ export function AccountDashboard({
   onReview,
   onOpenArticle,
   onLogout,
+  emailAuthEnabled,
+  onEmailAdded,
   onExpired,
 }: {
   account: AccountContext;
@@ -45,6 +48,8 @@ export function AccountDashboard({
   onReview: () => void;
   onOpenArticle: (documentId: string) => void;
   onLogout: () => void;
+  emailAuthEnabled: boolean;
+  onEmailAdded: (email: string) => void;
   onExpired: () => void;
 }) {
   const [view, setView] = useState(() => new URLSearchParams(window.location.search).get("cards"));
@@ -104,6 +109,9 @@ export function AccountDashboard({
         <h1 className="heading-3">Личный кабинет</h1>
         <p className="body-6 muted">Немного практики каждый день.</p>
         {error && <p role="alert">{error}</p>}
+        {emailAuthEnabled && account.email === null && (
+          <AddEmail csrfToken={account.csrf_token} onAdded={onEmailAdded} />
+        )}
         <CabinetBank
           csrfToken={account.csrf_token}
           onHome={onHome}
