@@ -81,22 +81,44 @@ def test_user_can_be_created_without_password_credentials(db_session: Session) -
 
 
 @pytest.mark.parametrize(
-    ("username", "password_hash"),
-    [("reader", None), (None, "test-password-hash")],
-    ids=["username-only", "password-hash-only"],
+    ("fields", "constraint"),
+    [
+        ({"username": "reader"}, "ck_users_username_has_password"),
+        ({"password_hash": "test-password-hash"}, "ck_users_password_has_identifier"),
+        ({"email": "a@example.test"}, "ck_users_email_pair"),
+        ({"email_verified_at": datetime.now(UTC)}, "ck_users_email_pair"),
+    ],
+    ids=["username-only", "password-hash-only", "unverified-email", "verification-without-email"],
 )
-def test_user_credentials_must_be_set_as_a_pair(
-    db_session: Session, username: str | None, password_hash: str | None
+def test_user_credentials_must_be_consistent(
+    db_session: Session, fields: dict[str, object], constraint: str
 ) -> None:
-    db_session.add(
-        User(
-            id=uuid4(), username=username, password_hash=password_hash, created_at=datetime.now(UTC)
-        )
-    )
+    db_session.add(User(id=uuid4(), created_at=datetime.now(UTC), **fields))
     with pytest.raises(IntegrityError) as exc:
         db_session.flush()
     db_session.rollback()
-    assert exc.value.orig.diag.constraint_name == "ck_users_credentials_pair"
+    assert exc.value.orig.diag.constraint_name == constraint
+
+
+@pytest.mark.parametrize(
+    "password_hash", ["test-password-hash", None], ids=["password", "telegram"]
+)
+def test_verified_email_needs_no_username(db_session: Session, password_hash: str | None) -> None:
+    user_id = uuid4()
+    now = datetime.now(UTC)
+    db_session.add(
+        User(
+            id=user_id,
+            email="a@example.test",
+            email_verified_at=now,
+            password_hash=password_hash,
+            created_at=now,
+        )
+    )
+    db_session.flush()
+    if password_hash is None:
+        _add_identity(db_session, user_id)
+        db_session.flush()
 
 
 def test_multiple_users_can_have_null_usernames(db_session: Session) -> None:
