@@ -4,8 +4,9 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from english_for_developers.accounts.email_address import normalize_email
 from english_for_developers.accounts.passwords import normalize_username
 
 
@@ -113,16 +114,47 @@ class AnswerRequest(BaseModel):
 
 
 class LoginRequest(BaseModel):
+    """`identifier` is an email or a username; `username` serves tabs opened earlier."""
+
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
+
+    identifier: str | None = Field(default=None, max_length=320, repr=False)
+    username: str | None = None
+    password: str = Field(min_length=15, max_length=128, repr=False)
+
+    @field_validator("username")
+    @classmethod
+    def validate_username(cls, value: str | None) -> str | None:
+        return None if value is None else normalize_username(value)
+
+    @field_validator("identifier")
+    @classmethod
+    def validate_identifier(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        return normalize_email(value) if "@" in value else normalize_username(value)
+
+    @model_validator(mode="after")
+    def require_one_name(self) -> "LoginRequest":
+        if (self.identifier is None) == (self.username is None):
+            raise ValueError("send either identifier or username")
+        return self
+
+    @property
+    def login_name(self) -> str:
+        name = self.identifier or self.username
+        assert name is not None  # Guaranteed by require_one_name.
+        return name
+
+
+class RegistrationRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
 
     username: str
     password: str = Field(min_length=15, max_length=128, repr=False)
+    run_id: UUID
 
     @field_validator("username")
     @classmethod
     def validate_username(cls, value: str) -> str:
         return normalize_username(value)
-
-
-class RegistrationRequest(LoginRequest):
-    run_id: UUID

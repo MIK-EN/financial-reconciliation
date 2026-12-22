@@ -8,8 +8,11 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from english_for_developers.accounts.activity import record_claimed_steps, record_event
+from english_for_developers.accounts.email_address import normalize_email
+from english_for_developers.accounts.login_limits import SCOPE, login_key, reserve_attempt
 from english_for_developers.accounts.passwords import (
     hash_password,
+    hashing_slot,
     normalize_username,
     verify_password,
 )
@@ -19,6 +22,7 @@ from english_for_developers.accounts.sessions import (
     issue_session_token,
     require_csrf_token,
 )
+from english_for_developers.accounts.throttle import reset
 from english_for_developers.api.errors import ApiError
 from english_for_developers.api.schemas import AccountContext
 from english_for_developers.storage.models import BrowserSession, OnboardingRun, User
@@ -73,15 +77,20 @@ def _require_login_guest(
 
 def login(
     db: Session,
-    username: str,
+    identifier: str,
     password: str,
     guest_token: str | None,
     auth_token: str | None,
     csrf_token: str | None,
     now: datetime,
     ttl_days: int,
+    *,
+    pepper: str,
 ) -> tuple[AccountContext, str]:
-    username = normalize_username(username)
+    """Sign in by email or username; without a pepper there is no per-account limit."""
+    by_email = "@" in identifier
+    identifier = normalize_email(identifier) if by_email else normalize_username(identifier)
+    name_column = User.email if by_email else User.username
     guest_hash, auth_hash = (
         hash_session_token(token) if token and token.isascii() else None
         for token in (guest_token, auth_token)
@@ -90,12 +99,18 @@ def login(
         guest = db.scalar(select(BrowserSession).where(BrowserSession.token_hash == guest_hash))
         _require_login_guest(guest, csrf_token, now)
         credentials = db.execute(
-            select(User.id, User.password_hash).where(User.username == username)
+            select(User.id, User.password_hash).where(name_column == identifier)
         ).one_or_none()
     # The read transaction has ended. Argon2 runs without any row locks.
-    password_hash = credentials.password_hash if credentials else _DUMMY_PASSWORD_HASH
-    verified = verify_password(password, password_hash)
-    if credentials is None or not verified:
+    # A Telegram account may have an email and no password: check the dummy too.
+    stored = credentials.password_hash if credentials else None
+    password_hash = stored or _DUMMY_PASSWORD_HASH
+    key = login_key(pepper, credentials.id if credentials else None, identifier) if pepper else ""
+    with hashing_slot():  # A busy answer must not count as a failed attempt.
+        if key:
+            reserve_attempt(db, key)
+        verified = verify_password(password, password_hash)
+    if credentials is None or stored is None or not verified:
         raise ApiError(401, "invalid_credentials", "Invalid username or password")
     token = issue_session_token()
     with db.begin():
@@ -117,8 +132,11 @@ def login(
         # The user lock may have waited after the session lock was acquired.
         now = datetime.now(UTC)
         _require_login_guest(guest, csrf_token, now)
-        if user is None or user.password_hash != password_hash or user.username != username:
+        current = None if user is None else (user.email if by_email else user.username)
+        if user is None or user.password_hash != password_hash or current != identifier:
             raise ApiError(401, "invalid_credentials", "Invalid username or password")
+        if key:
+            reset(db, SCOPE, key)
         for previous in sessions:
             if (
                 previous.token_hash == auth_hash
@@ -140,7 +158,7 @@ def login(
         record_event(db, user.id, "login", auth.id, now)
         context = AccountContext(
             user_id=user.id,
-            username=username,
+            username=user.username,
             csrf_token=auth.csrf_secret,
             current_run_id=user.current_run_id,
             expires_at=auth.expires_at,
