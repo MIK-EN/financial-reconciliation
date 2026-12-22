@@ -77,7 +77,12 @@ def _cleanup_sessions() -> int:
     session_factory = make_session_factory(database_url)
     with session_factory.begin() as session:
         result = cleanup_expired_sessions(session, datetime.now(UTC))
-    print(f"cleanup completed: runs={result.runs} steps={result.steps} sessions={result.sessions}")
+    email = result.email
+    print(
+        f"cleanup completed: runs={result.runs} steps={result.steps} sessions={result.sessions} "
+        f"pending={email.pending} resets={email.resets} throttle={email.throttle} "
+        f"letters={email.letters} events={email.events}"
+    )
     return 0
 
 

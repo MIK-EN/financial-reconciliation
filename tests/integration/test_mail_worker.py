@@ -11,6 +11,7 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from threading import Barrier, Event
 from time import monotonic, sleep
 from urllib.parse import quote
@@ -19,7 +20,7 @@ from uuid import uuid4
 
 import pytest
 from cryptography.fernet import Fernet
-from sqlalchemy import Engine, select
+from sqlalchemy import Engine, create_engine, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from english_for_developers.email_settings import EmailSettings
@@ -220,17 +221,18 @@ def test_without_mail_settings_nothing_is_sent_but_old_secrets_are_erased(
     ]
 
 
-def test_run_sends_the_queue_until_stopped(factory: sessionmaker[Session]) -> None:
+def test_run_sends_the_queue_until_stopped(factory: sessionmaker[Session], tmp_path: Path) -> None:
     address = _queue(factory, expires_at=datetime.now(UTC) + timedelta(days=1))
     stop = Event()
     with ThreadPoolExecutor(max_workers=1) as pool:
-        running = pool.submit(worker.run, factory, SETTINGS, stop)
+        heartbeat = tmp_path / "alive"
+        running = pool.submit(worker.run, factory, SETTINGS, stop, heartbeat=heartbeat)
         deadline = monotonic() + 10
         while not _inbox(address) and monotonic() < deadline:
             sleep(0.05)
         stop.set()
         running.result(timeout=5)
-    assert _inbox(address) == 1
+    assert _inbox(address) == 1 and heartbeat.exists()
 
 
 @pytest.mark.parametrize("expired", [False, True], ids=["claim", "expiry"])
@@ -310,3 +312,16 @@ def test_the_process_stops_on_sigterm(test_engine: Engine) -> None:
     finally:
         process.kill()
         process.communicate()
+
+
+def test_a_failing_database_leaves_no_heartbeat(tmp_path: Path) -> None:
+    broken = sessionmaker(
+        bind=create_engine("postgresql+psycopg://x:x@127.0.0.1:1/x?connect_timeout=1")
+    )
+    stop, heartbeat = Event(), tmp_path / "alive"
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        running = pool.submit(worker.run, broken, SETTINGS, stop, heartbeat=heartbeat)
+        sleep(0.5)
+        stop.set()
+        running.result(timeout=10)
+    assert not heartbeat.exists()

@@ -74,6 +74,9 @@ def test_sessions_cleanup_prints_summary_without_content_path(
 
     output = capsys.readouterr()
     assert result == 0
-    assert output.out == "cleanup completed: runs=1 steps=2 sessions=3\n"
+    assert output.out == (
+        "cleanup completed: runs=1 steps=2 sessions=3 "
+        "pending=0 resets=0 throttle=0 letters=0 events=0\n"
+    )
     assert output.err == ""
     assert captured["now"].tzinfo is UTC

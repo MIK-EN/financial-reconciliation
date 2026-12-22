@@ -26,3 +26,4 @@ PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
 15 3 * * * deploy /opt/english-for-developers/scripts/vps-job.sh backup >> /var/log/efd-jobs.log 2>&1
 45 3 * * * deploy /opt/english-for-developers/scripts/vps-job.sh cleanup >> /var/log/efd-jobs.log 2>&1
+*/5 * * * * deploy /opt/english-for-developers/scripts/vps-job.sh mail-check >> /var/log/efd-jobs.log 2>&1

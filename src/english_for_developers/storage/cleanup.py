@@ -1,12 +1,13 @@
-"""Retention cleanup for expired anonymous onboarding data."""
+"""Retention cleanup: expired anonymous onboarding data and email auth rows."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any, cast
 
 from sqlalchemy import CursorResult, Delete, delete, exists, select, update
 from sqlalchemy.orm import Session
 
+from english_for_developers.storage.email_cleanup import EmailCleanup, cleanup_email_rows
 from english_for_developers.storage.models import (
     BrowserSession,
     OnboardingRun,
@@ -21,6 +22,7 @@ class CleanupResult:
     runs: int
     steps: int
     sessions: int
+    email: EmailCleanup = field(default_factory=EmailCleanup)
 
 
 def cleanup_expired_sessions(session: Session, now: datetime) -> CleanupResult:
@@ -67,7 +69,12 @@ def cleanup_expired_sessions(session: Session, now: datetime) -> CleanupResult:
         delete(BrowserSession).where(BrowserSession.expires_at < cutoff, ~referenced),
     )
 
-    return CleanupResult(runs=runs_deleted, steps=steps_deleted, sessions=sessions_deleted)
+    return CleanupResult(
+        runs=runs_deleted,
+        steps=steps_deleted,
+        sessions=sessions_deleted,
+        email=cleanup_email_rows(session, now),
+    )
 
 
 def _delete(session: Session, statement: Delete) -> int:

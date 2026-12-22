@@ -62,6 +62,8 @@ rollback() {
   printf 'vps-deploy.sh: deploy failed at %s\n' "$1" >&2
   rollback_step checkout git reset --keep "$PREV"
   use_images "$PREV_IMAGE_TAG"
+  # A service added by the failed release (such as the mailer) must stop too.
+  export COMPOSE_REMOVE_ORPHANS=true
   rollback_step up dc up -d --wait --wait-timeout "$DEPLOY_WAIT_TIMEOUT"
   if [ "$CADDY_CHANGED" = yes ]; then
     rollback_step "restart caddy" dc restart caddy
