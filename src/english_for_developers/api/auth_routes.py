@@ -18,6 +18,7 @@ from english_for_developers.accounts.telegram_login import issue_telegram_nonce,
 from english_for_developers.api.auth import require_allowed_origin
 from english_for_developers.api.dependencies import (
     get_db,
+    get_email_settings,
     get_now,
     get_settings,
     get_telegram_verifier,
@@ -31,6 +32,7 @@ from english_for_developers.api.schemas import (
     TelegramNonceResponse,
     TelegramSignInRequest,
 )
+from english_for_developers.email_settings import EmailSettings
 from english_for_developers.settings import Settings
 
 router = APIRouter(prefix="/api/v1/auth")
@@ -145,17 +147,19 @@ def log_in(
     db: Session = Depends(get_db),  # noqa: B008
     now: datetime = Depends(get_now),  # noqa: B008
     settings: Settings = Depends(get_settings),  # noqa: B008
+    mail: EmailSettings = Depends(get_email_settings),  # noqa: B008
 ) -> AccountContext:
     require_allowed_origin(origin, settings.expected_origin)
     context, token = login(
         db,
-        body.username,
+        body.login_name,
         body.password,
         request.cookies.get(settings.session_cookie_name),
         request.cookies.get(settings.auth_cookie_name),
         csrf_token,
         now,
         settings.session_ttl_days,
+        pepper=mail.auth_pepper,
     )
     options = session_cookie_options(settings)
     options["key"] = settings.auth_cookie_name
