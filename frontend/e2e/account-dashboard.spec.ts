@@ -7,7 +7,7 @@ test("account redirects guests to login and restores server trainer progress", a
   browser,
 }) => {
   const username = `e2e_${Date.now()}_dashboard`;
-  const origin = "http://127.0.0.1:5173";
+  const origin = `http://127.0.0.1:${process.env.E2E_FRONTEND_PORT ?? "5173"}`;
   const session = await page.request.post("/api/v1/browser-session", {
     headers: { Origin: origin },
     data: {},

@@ -19,6 +19,8 @@ interface AccountFormProps {
   telegram: TelegramOption | null;
   /** Replaces the default lead-in line, for a form shown in another context. */
   intro?: string;
+  /** Set when accounts are created by email: one field for email or username. */
+  emailSignUp?: () => void;
 }
 
 const USERNAME_PATTERN = /^[a-z0-9_]{3,32}$/;
@@ -91,6 +93,7 @@ export function AccountForm({
   onCancel,
   telegram,
   intro,
+  emailSignUp,
 }: AccountFormProps) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -121,22 +124,28 @@ export function AccountForm({
       {telegram === null ? null : (
         <>
           <TelegramBlock option={telegram} isRegister={isRegister} busy={busy} />
-          <p className="divider caption-5">или логин и пароль</p>
+          <p className="divider caption-5">
+            {emailSignUp === undefined ? "или логин и пароль" : "или почта и пароль"}
+          </p>
         </>
       )}
-      <p className="message message-warning body-6">
-        <LockSimple />
-        В первой версии нет восстановления пароля. Если вы его забудете, восстановить доступ к
-        аккаунту не получится.
-      </p>
+      {emailSignUp === undefined ? (
+        <p className="message message-warning body-6">
+          <LockSimple />
+          В первой версии нет восстановления пароля. Если вы его забудете, восстановить доступ к
+          аккаунту не получится.
+        </p>
+      ) : null}
       <form className="stack-16" onSubmit={handleSubmit} noValidate>
         <label className="field">
-          <span className="title-4">Логин</span>
+          <span className="title-4">{emailSignUp === undefined ? "Логин" : "Email или логин"}</span>
           <input
             className="input"
             name="username"
             autoComplete="username"
-            maxLength={32}
+            maxLength={emailSignUp === undefined ? 32 : 254}
+            autoCapitalize="none"
+            spellCheck={false}
             required
             value={username}
             disabled={busy}
@@ -195,6 +204,14 @@ export function AccountForm({
           </button>
         </div>
       </form>
+      {emailSignUp === undefined ? null : (
+        <p className="body-6 muted">
+          Нет аккаунта?{" "}
+          <button className="btn btn-ghost btn-sm button-sm" type="button" onClick={emailSignUp}>
+            Зарегистрироваться
+          </button>
+        </p>
+      )}
     </section>
   );
 }

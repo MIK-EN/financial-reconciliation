@@ -1,8 +1,10 @@
 import { expect, type Locator, type Page, type Route, test } from "@playwright/test";
 
+declare const process: { env: Record<string, string | undefined> };
+
 import { splitSentence } from "../src/reader/cards";
 
-const ORIGIN = "http://127.0.0.1:5173";
+const ORIGIN = `http://127.0.0.1:${process.env.E2E_FRONTEND_PORT ?? "5173"}`;
 const PASSWORD = "correct horse 123";
 const CSRF = "e2e-account-csrf";
 const ACCOUNT = {

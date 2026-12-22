@@ -1,0 +1,29 @@
+.auth-check { display: inline-flex; align-items: center; gap: 8px; }
+
+.code-box { position: relative; display: block; max-width: 320px; }
+.code-cells { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+.code-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 52px;
+  border: 1px solid var(--line-input);
+  border-radius: 10px;
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+}
+.code-box:focus-within .code-cell.next { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
+.code-input[aria-invalid="true"] + .code-cells .code-cell { border-color: var(--danger-input); }
+/* Invisible but focusable, autofillable and clickable over the whole row. */
+.code-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: transparent;
+  caret-color: transparent;
+  font-size: 16px;
+}
+.code-input:focus { outline: none; }
+.code-input::selection { background: transparent; }

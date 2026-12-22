@@ -141,18 +141,16 @@ export function ResultScreen({
         >
           <Check />
           <p style={{ flexGrow: 1 }}>
-            {account.username === null
-              ? "Результат сохранён в аккаунте Telegram"
-              : `Результат сохранён в аккаунте ${account.username}`}
+            {`Результат сохранён в аккаунте ${account.username ?? account.email ?? "Telegram"}`}
           </p>
         </section>
       ) : account !== null ? (
         <section className="card-muted offer" aria-labelledby="claim-title">
           <div className="stack-4" style={{ maxWidth: 440 }}>
             <h2 id="claim-title" className="heading-6">
-              {account.username === null
+              {(account.username ?? account.email) === null
                 ? "Вы вошли через Telegram"
-                : `Вы вошли как ${account.username}`}
+                : `Вы вошли как ${account.username ?? account.email}`}
             </h2>
             <p className="body-6 muted">
               Гостевой результат останется отдельным, пока вы явно его не

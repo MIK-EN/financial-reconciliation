@@ -4,6 +4,7 @@ export interface AccountContext {
   user_id: string;
   /** null for accounts created through Telegram, which have no password login. */
   username: string | null;
+  email: string | null;
   csrf_token: string;
   current_run_id: string | null;
   expires_at: string;
@@ -15,6 +16,12 @@ export interface BrowserContext {
   saved_run_ids: string[];
   anonymous_run_id: string | null;
   account: AccountContext | null;
+  email_auth_enabled: boolean;
+  pending_registration: PendingRegistration | null;
+}
+
+export interface PendingRegistration {
+  resend_at: string;
 }
 
 export interface BrowserSession {
@@ -62,6 +69,7 @@ export interface ApiErrorBody {
   code: string;
   message: string;
   request_id?: string;
+  retry_after?: number;
 }
 
 type JsonObject = Record<string, unknown>;
@@ -96,6 +104,7 @@ function parseAccount(value: unknown): AccountContext {
   return {
     user_id: string(data.user_id, "account.user_id"),
     username: nullableString(data.username, "account.username"),
+    email: nullableString(data.email ?? null, "account.email"),
     csrf_token: string(data.csrf_token, "account.csrf_token"),
     current_run_id: nullableString(data.current_run_id, "account.current_run_id"),
     expires_at: string(data.expires_at, "account.expires_at"),
@@ -133,7 +142,15 @@ export function parseBrowserContext(value: unknown): BrowserContext {
     saved_run_ids: data.saved_run_ids.map((id) => string(id, "context.saved_run_ids[]")),
     anonymous_run_id: nullableString(data.anonymous_run_id, "context.anonymous_run_id"),
     account: data.account === null ? null : parseAccount(data.account),
+    email_auth_enabled: data.email_auth_enabled === true,
+    pending_registration: parsePending(data.pending_registration),
   };
+}
+
+function parsePending(value: unknown): PendingRegistration | null {
+  if (value === null || value === undefined) return null;
+  const data = object(value, "pending registration");
+  return { resend_at: string(data.resend_at, "pending_registration.resend_at") };
 }
 
 export function parseBrowserSession(value: unknown): BrowserSession {
@@ -216,6 +233,7 @@ export function parseApiError(value: unknown): ApiErrorBody | null {
       code: string(data.code, "api error.code"),
       message: string(data.message, "api error.message"),
       ...(typeof data.request_id === "string" ? { request_id: data.request_id } : {}),
+      ...(typeof data.retry_after === "number" ? { retry_after: data.retry_after } : {}),
     };
   } catch {
     return null;
