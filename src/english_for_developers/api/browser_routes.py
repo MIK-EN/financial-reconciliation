@@ -8,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from english_for_developers.accounts.claim import claim_run
+from english_for_developers.accounts.pending import pending_state
 from english_for_developers.accounts.sessions import (
     hash_session_token,
     issue_csrf_secret,
@@ -189,6 +190,7 @@ def get_context(
         context.anonymous_session_id = session.id
         context.csrf_token = session.csrf_secret
         context.anonymous_run_id = run.id if run is not None else None
+        context.pending_registration = pending_state(db, session.id, now)
     auth_token = request.cookies.get(settings.auth_cookie_name)
     if not auth_token or not auth_token.isascii():
         return context

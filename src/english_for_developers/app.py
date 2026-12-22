@@ -10,12 +10,14 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import DBAPIError
 
+from english_for_developers.accounts.passwords import HashingBusy
 from english_for_developers.api.account_routes import router as account_router
 from english_for_developers.api.auth_routes import router as auth_router
 from english_for_developers.api.browser_routes import router as browser_router
 from english_for_developers.api.errors import ApiError
 from english_for_developers.api.health_routes import router as health_router
 from english_for_developers.api.reader_routes import router as reader_router
+from english_for_developers.api.registration_routes import router as registration_router
 from english_for_developers.api.request_logging import configure_request_logging, log_request
 from english_for_developers.api.textbook_routes import router as textbook_router
 from english_for_developers.api.trainer_routes import router as trainer_router
@@ -53,6 +55,9 @@ def _requires_no_store(request: Request) -> bool:
         or request.url.path
         in {
             "/api/v1/auth/register",
+            "/api/v1/auth/register/start",
+            "/api/v1/auth/register/resend",
+            "/api/v1/auth/register/confirm",
             "/api/v1/auth/login",
             "/api/v1/auth/logout",
             "/api/v1/auth/telegram/nonce",
@@ -114,13 +119,21 @@ def create_app() -> FastAPI:
     @app.exception_handler(ApiError)
     async def handle_api_error(request: Request, exc: ApiError) -> JSONResponse:
         request.state.error_code = exc.code
-        return JSONResponse(
-            status_code=exc.status_code,
-            content={
-                "code": exc.code,
-                "message": exc.message,
-                "request_id": request.state.request_id,
-            },
+        content = {
+            "code": exc.code,
+            "message": exc.message,
+            "request_id": request.state.request_id,
+        }
+        headers = None
+        if exc.retry_after is not None:
+            content["retry_after"] = exc.retry_after
+            headers = {"Retry-After": str(exc.retry_after)}
+        return JSONResponse(status_code=exc.status_code, content=content, headers=headers)
+
+    @app.exception_handler(HashingBusy)
+    async def handle_hashing_busy(request: Request, _exc: HashingBusy) -> JSONResponse:
+        return await handle_api_error(
+            request, ApiError(503, "busy", "The service is busy, try again")
         )
 
     @app.exception_handler(DBAPIError)
@@ -173,6 +186,7 @@ def create_app() -> FastAPI:
 
     app.include_router(account_router)
     app.include_router(auth_router)
+    app.include_router(registration_router)
     app.include_router(browser_router)
     app.include_router(health_router)
     app.include_router(trainer_router)

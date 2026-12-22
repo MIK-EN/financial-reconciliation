@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from english_for_developers.content.validation import validate_bundle
+from english_for_developers.storage.email_models import PendingRegistration
 from english_for_developers.storage.models import (
     BrowserSession,
     ContentBundle,
@@ -42,6 +43,8 @@ class FakeSession:
             return self.browser_session
         if model is OnboardingRun:
             return self.run
+        if model is PendingRegistration:
+            return None
         if model is OnboardingStep:
             values = set(statement.compile().params.values())
             return next(

@@ -24,6 +24,14 @@ def decrypt_secret(settings: EmailSettings, payload: bytes) -> str:
     return Fernet(settings.outbox_key).decrypt(payload).decode()
 
 
+def reserve(session: Session, settings: EmailSettings, kind: str, now: datetime) -> bool:
+    """Take one letter of today's capacity; also used where no letter may be sent."""
+    cap = settings.daily_cap
+    limit = cap if kind in RESERVED_KINDS else cap * UNRESERVED_PERCENT // 100
+    window = timedelta(days=1)
+    return consume(session, "mail_day", "all", limit=limit, window=window, now=now) is None
+
+
 def enqueue(
     session: Session,
     settings: EmailSettings,
@@ -40,9 +48,7 @@ def enqueue(
     Both happen in the caller's transaction, so a rollback releases the capacity.
     The counter row stays locked until commit: call this last.
     """
-    cap = settings.daily_cap
-    limit = cap if kind in RESERVED_KINDS else cap * UNRESERVED_PERCENT // 100
-    if consume(session, "mail_day", "all", limit=limit, window=timedelta(days=1), now=now):
+    if not reserve(session, settings, kind, now):
         return False
     session.add(
         EmailOutbox(

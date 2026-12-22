@@ -40,12 +40,20 @@ class AccountContext(BaseModel):
     expires_at: datetime
 
 
+class PendingRegistrationState(BaseModel):
+    """No address: the answer is the same for a free and a taken one."""
+
+    expires_at: datetime
+    resend_at: datetime
+
+
 class BrowserContextResponse(BaseModel):
     anonymous_session_id: UUID | None = None
     csrf_token: str | None = None
     saved_run_ids: list[UUID] = []
     anonymous_run_id: UUID | None = None
     account: AccountContext | None = None
+    pending_registration: PendingRegistrationState | None = None
 
 
 class SegmentResponse(BaseModel):

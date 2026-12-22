@@ -19,6 +19,7 @@ EMPTY = {
     "anonymous_run_id": None,
     "account": None,
     "saved_run_ids": [],
+    "pending_registration": None,
 }
 
 
