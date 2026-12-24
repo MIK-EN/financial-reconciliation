@@ -22,7 +22,9 @@ from tests.integration import test_registration as registration
 
 reader_client = registration.registration_client
 
-NOW = datetime(2026, 12, 16, 12, 0, tzinfo=UTC)
+# Taken from the real clock: the session cookie expires `session_ttl_days` after
+# NOW, and the test client drops a cookie that has already expired.
+NOW = datetime.now(UTC).replace(hour=12, minute=0, second=0, microsecond=0)
 BASE = "/api/v1/reader"
 ARTICLE = "# Deploy guide\n\nWe deploy the branch daily.\n\nCall `connect()` before retrying."
 
