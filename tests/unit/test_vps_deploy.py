@@ -118,6 +118,9 @@ if [[ -n ${FAKE_DOCKER_FAIL:-} && "$*" == *"$FAKE_DOCKER_FAIL"* ]]; then
         exit 1
     fi
 fi
+if [[ "$*" == "image ls "* ]]; then
+    printf '%s\n' ${FAKE_IMAGE_TAGS:-}
+fi
 """,
     )
     executable(
@@ -326,6 +329,54 @@ def test_rollback_failure_requires_manual_action(checkout):
     assert_exit(result, 4)
     assert checkout.calls() == [*DEPLOY_CALLS, UP]
     assert "manual action required" in result.stderr.lower()
+
+
+OLD_TAG = "0" * 40
+REPOS = [f"{IMAGE_PREFIX}-backend", f"{IMAGE_PREFIX}-proxy"]
+
+
+def list_call(repo):
+    return f"docker image ls --format {{{{.Tag}}}} {repo}"
+
+
+def deploy_with_images(checkout, **env):
+    (checkout.repo / ".deployed-sha").write_text(f"{checkout.previous}\n")
+    tags = f"{checkout.target} {checkout.previous} {OLD_TAG} latest <none>"
+    return checkout.deploy(checkout.target, FAKE_IMAGE_TAGS=tags, **env)
+
+
+def test_removes_only_images_older_than_previous_release(checkout):
+    cleanup = [
+        call for repo in REPOS for call in (list_call(repo), f"docker image rm {repo}:{OLD_TAG}")
+    ]
+    assert_success(checkout, deploy_with_images(checkout), [*DEPLOY_CALLS, *cleanup])
+
+
+@pytest.mark.parametrize("failure", ["image ls", "image rm"])
+def test_cleanup_failure_keeps_release(checkout, failure):
+    result = deploy_with_images(checkout, FAKE_DOCKER_FAIL=failure)
+    assert_exit(result, 0)
+    assert checkout.git("rev-parse", "HEAD") == checkout.target
+    assert (checkout.repo / ".deployed-sha").read_text().strip() == checkout.target
+    assert "could not remove old images" in result.stderr
+    assert "rolled back" not in result.stdout
+    assert checkout.calls().count(UP) == 1
+    if failure == "image rm":
+        removed = [call for call in checkout.calls() if "image rm" in call]
+        assert removed == [f"docker image rm {repo}:{OLD_TAG}" for repo in REPOS]
+
+
+def test_failed_deploy_keeps_all_images(checkout):
+    result = deploy_with_images(checkout, FAKE_DOCKER_FAIL="run --rm migrate")
+    assert_rollback(checkout, result, [*DEPLOY_CALLS[:3], UP])
+
+
+@pytest.mark.parametrize("state", [None, "not-a-sha"], ids=["missing", "invalid"])
+def test_keeps_all_images_when_previous_release_is_unknown(checkout, state):
+    if state:
+        (checkout.repo / ".deployed-sha").write_text(f"{state}\n")
+    result = checkout.deploy(checkout.target, FAKE_IMAGE_TAGS=OLD_TAG)
+    assert_success(checkout, result, DEPLOY_CALLS)
 
 
 @pytest.mark.skipif(shutil.which("flock") is None, reason="flock is unavailable")
