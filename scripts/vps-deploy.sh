@@ -51,6 +51,21 @@ use_images() {
   fi
 }
 
+# Removes release images other than the given tags. Never forced: Docker keeps
+# an image that a container still uses.
+remove_old_images() {
+  local current=$1 previous=$2 repo tags tag status=0
+  for repo in "$IMAGE_PREFIX-backend" "$IMAGE_PREFIX-proxy"; do
+    tags="$(docker image ls --format '{{.Tag}}' "$repo")" || return 1
+    for tag in $tags; do
+      [[ "$tag" =~ ^[0123456789abcdef]{40}$ ]] || continue
+      [ "$tag" != "$current" ] && [ "$tag" != "$previous" ] || continue
+      docker image rm "$repo:$tag" >&2 || status=1
+    done
+  done
+  return "$status"
+}
+
 rollback_step() {
   local step=$1
   shift
@@ -177,4 +192,12 @@ if [ -n "${DEPLOY_HEALTH_URL:-}" ]; then
 fi
 
 printf '%s\n' "$SHA" > "$STATE_FILE"
+
+# The release is already live: a cleanup failure is only reported. Without a
+# known previous tag nothing is removed, so a rollback target cannot be lost.
+if [ -n "$PREV_IMAGE_TAG" ]; then
+  log_step "remove old images"
+  remove_old_images "$SHA" "$PREV_IMAGE_TAG" ||
+    echo "vps-deploy.sh: warning: could not remove old images" >&2
+fi
 printf '%s deploy ok: %s\n' "$(iso_now)" "$SHA"
