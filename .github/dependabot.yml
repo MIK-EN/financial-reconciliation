@@ -5,6 +5,9 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 3
+    # uv_build must match the uv version pinned in CI and Dockerfile.
+    ignore:
+      - dependency-name: uv_build
     groups:
       uv-minor-patch:
         update-types: [minor, patch]
@@ -33,7 +36,10 @@ updates:
       interval: weekly
     open-pull-requests-limit: 3
     # Python is pinned to 3.13 (pyproject.toml); nginx follows the stable branch.
+    # Node follows frontend/.nvmrc and engines in frontend/package.json.
     ignore:
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
       - dependency-name: python
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
       - dependency-name: nginx
