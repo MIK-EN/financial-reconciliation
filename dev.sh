@@ -54,7 +54,12 @@ BACKEND_PID=$!
 echo "→ Отправитель писем"
 uv run --locked python -m english_for_developers.cli mail run &
 MAILER_PID=$!
-trap 'kill "$BACKEND_PID" "$MAILER_PID" 2>/dev/null || true' EXIT INT TERM
+
+echo "→ Worker импорта статей"
+uv run --locked celery -A english_for_developers.jobs.app worker --concurrency=1 --queues=imports \
+  --loglevel=WARNING &
+WORKER_PID=$!
+trap 'kill "$BACKEND_PID" "$MAILER_PID" "$WORKER_PID" 2>/dev/null || true' EXIT INT TERM
 
 echo "→ Frontend: $FRONTEND_URL"
 cd frontend

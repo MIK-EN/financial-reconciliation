@@ -13,7 +13,7 @@ dc() { docker compose --env-file .env.production -f deploy/compose.production.ya
 ## Состав стека
 
 - `Dockerfile`: стадии `frontend-build` (Vite), `proxy` (`nginx:1.28-alpine`), `backend` (`python:3.13-slim`, uid `10001`, один worker uvicorn, `--no-access-log --proxy-headers`).
-- `deploy/compose.production.yaml`: проект `english-for-developers-prod`; `postgres` (`postgres:17`, том `postgres_data`), `redis` (`redis:8-alpine`, пароль, порт не публикуется, том `redis_data`, в бэкап не входит; `maxmemory 64mb`, `noeviction`, AOF), `backend`, `mailer` (образ backend, `cli mail run`), `proxy`; one-shot `migrate`, `import-content`, `cleanup` в профиле `release` (`up` их не запускает).
+- `deploy/compose.production.yaml`: проект `english-for-developers-prod`; `postgres` (`postgres:17`, том `postgres_data`), `redis` (`redis:8-alpine`, пароль, порт не публикуется, том `redis_data`, в бэкап не входит; `maxmemory 64mb`, `noeviction`, AOF), `backend`, `worker` (образ backend, Celery: импорт статей по ссылке, один за раз, `mem_limit 350m`, healthcheck по файлу heartbeat; логи `dc logs worker`), `mailer` (образ backend, `cli mail run`), `proxy`; one-shot `migrate`, `import-content`, `cleanup` в профиле `release` (`up` их не запускает).
 - `deploy/nginx.conf`: proxy, статика, лимиты, формат логов; `deploy/trusted-proxies.conf`: доверенные upstream (по умолчанию пусто).
 - `scripts/backup.sh`, `scripts/restore.sh`: копия и восстановление в новую БД; `scripts/vps-job.sh` (backup/cleanup/mail-check по cron), `scripts/vps-deploy.sh` (выпуск).
 
