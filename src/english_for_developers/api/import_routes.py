@@ -16,13 +16,12 @@ from english_for_developers.api.article_json import article_json
 from english_for_developers.api.dependencies import get_settings
 from english_for_developers.api.errors import ApiError
 from english_for_developers.jobs import store
-from english_for_developers.jobs.app import QUEUE, TASK_NAME, make_app
+from english_for_developers.jobs.app import TASK_NAME, make_app
 from english_for_developers.reader import fetch, words
 from english_for_developers.reader.text import TRUNCATE_BYTES, tokenize
 from english_for_developers.redis_client import redis_client
 from english_for_developers.settings import Settings
 
-MAX_QUEUED = 5
 FAILED_MESSAGE = "Не удалось импортировать страницу"
 
 router = APIRouter(prefix="/api/v1/reader/imports")
@@ -64,11 +63,14 @@ def create_import(
     redis = _redis(settings)
     job_id = str(uuid4())
     try:
-        if redis.llen(QUEUE) >= MAX_QUEUED:
+        if not store.create(redis, job_id):
             busy = fetch.FetchError("import_busy")
             raise ApiError(busy.status_code, busy.code, busy.message)
-        store.create(redis, job_id)
-        make_app(settings.redis_url).send_task(TASK_NAME, args=[job_id, url], retry=False)
+        try:
+            make_app(settings.redis_url).send_task(TASK_NAME, args=[job_id, url], retry=False)
+        except OperationalError:
+            store.discard(redis, job_id)
+            raise
     except (RedisError, OperationalError):
         raise _unavailable() from None
     return {"id": job_id}

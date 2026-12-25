@@ -3,6 +3,7 @@
 import os
 import socket
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from fastapi.testclient import TestClient
@@ -97,13 +98,29 @@ def test_an_unknown_job_and_a_bad_id(client: TestClient) -> None:
 
 
 def test_a_full_queue_refuses(client: TestClient, test_redis: Redis) -> None:
-    for _ in range(import_routes.MAX_QUEUED):
+    for _ in range(store.MAX_WAITING):
         _create(client)
 
     response = client.post(BASE, json={"url": URL})
 
     assert (response.status_code, response.json()["code"]) == (503, "import_busy")
-    assert test_redis.llen("imports") == import_routes.MAX_QUEUED
+    assert test_redis.llen("imports") == store.MAX_WAITING
+
+
+def test_parallel_requests_cannot_overfill_the_queue(client: TestClient, test_redis: Redis) -> None:
+    with ThreadPoolExecutor(max_workers=20) as pool:
+        responses = list(pool.map(lambda _: client.post(BASE, json={"url": URL}), range(30)))
+
+    assert [r.status_code for r in responses].count(202) == store.MAX_WAITING
+    assert test_redis.llen("imports") == store.MAX_WAITING
+
+
+def test_a_started_job_frees_its_place(client: TestClient, test_redis: Redis) -> None:
+    ids = [_create(client) for _ in range(store.MAX_WAITING)]
+
+    assert store.start(test_redis, ids[0])
+
+    _create(client)
 
 
 def _silent_server() -> socket.socket:
@@ -139,7 +156,7 @@ def test_without_redis_both_routes_answer_503_quickly(
 
 
 def test_a_broker_that_refuses_the_publication_answers_503(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, test_redis: Redis
 ) -> None:
     """The record is written, then the broker goes away."""
     real = import_routes.make_app
@@ -150,3 +167,4 @@ def test_a_broker_that_refuses_the_publication_answers_503(
 
     assert (response.status_code, response.json()["code"]) == (503, "import_unavailable")
     assert time.monotonic() - started < 6
+    assert test_redis.keys("*") == [], "the place in the queue is given back"

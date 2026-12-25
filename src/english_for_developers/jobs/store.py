@@ -18,6 +18,21 @@ MAX_STARTS = 2
 # A record still waiting after this long is reported as failed: after a hard
 # kill nobody is left to update it.
 STALE_SECONDS = 90
+MAX_WAITING = 5
+# Jobs accepted and not started yet, scored by their creation time.
+WAITING_KEY = "import:waiting"
+
+_CREATE = """
+redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', tonumber(ARGV[1]) - tonumber(ARGV[2]))
+if redis.call('ZCARD', KEYS[1]) >= tonumber(ARGV[3]) then
+    return 0
+end
+redis.call('ZADD', KEYS[1], ARGV[1], ARGV[4])
+redis.call('EXPIRE', KEYS[1], ARGV[5])
+redis.call('HSET', KEYS[2], 'status', 'queued', 'created', ARGV[1])
+redis.call('EXPIRE', KEYS[2], ARGV[5])
+return 1
+"""
 
 # A record past STALE_SECONDS has already been reported as failed: it becomes so
 # for good, and nobody works for a reader who has left.
@@ -75,17 +90,24 @@ def _job_key(job_id: str) -> str:
     return f"import:job:{job_id}"
 
 
-def create(redis: Redis, job_id: str) -> None:
-    with redis.pipeline() as pipeline:
-        pipeline.hset(_job_key(job_id), mapping={"status": "queued", "created": time.time()})
-        pipeline.expire(_job_key(job_id), TTL_SECONDS)
-        pipeline.execute()
+def create(redis: Redis, job_id: str) -> bool:
+    """Take a place in the queue; False when it is full."""
+    script = redis.register_script(_CREATE)
+    args: list[str | int | float] = [time.time(), STALE_SECONDS, MAX_WAITING, job_id, TTL_SECONDS]
+    return bool(script(keys=[WAITING_KEY, _job_key(job_id)], args=args))
+
+
+def discard(redis: Redis, job_id: str) -> None:
+    """Give the place back: the job was never published."""
+    redis.zrem(WAITING_KEY, job_id)
+    redis.delete(_job_key(job_id))
 
 
 def start(redis: Redis, job_id: str) -> bool:
     """Count a start; False when the job must not run (again)."""
     script = redis.register_script(_START)
     keys = [_job_key(job_id), f"import:attempts:{job_id}"]
+    redis.zrem(WAITING_KEY, job_id)
     return bool(script(keys=keys, args=[*_age(), TTL_SECONDS, MAX_STARTS]))
 
 
