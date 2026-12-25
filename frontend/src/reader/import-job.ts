@@ -7,7 +7,7 @@ const BASE = "/api/v1/reader/imports";
 const POLL_MS = 1_000;
 const LIMIT_MS = 60_000;
 // Polls in a row that may fail: a release restarts the server for a moment.
-const TOLERATED_FAILURES = 3;
+const TOLERATED_FAILURES = 10;
 
 function cancelled(): DOMException {
   return new DOMException("The import was cancelled", "AbortError");

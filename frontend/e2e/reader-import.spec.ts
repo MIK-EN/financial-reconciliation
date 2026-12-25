@@ -76,8 +76,8 @@ test("a short outage does not end the import", async ({ page }) => {
 test("a lasting outage ends the import with a message", async ({ page }) => {
   const polls = await mockJob(page, { status: 502, body: {} });
   await submitUrl(page);
-  await expect(page.getByRole("alert")).toContainText("временно недоступен", { timeout: 10_000 });
-  expect(polls.count).toBe(4);
+  await expect(page.getByRole("alert")).toContainText("временно недоступен", { timeout: 20_000 });
+  expect(polls.count).toBe(11);
 });
 
 test("a failed link import keeps the link and moves focus to the text field", async ({ page }) => {
