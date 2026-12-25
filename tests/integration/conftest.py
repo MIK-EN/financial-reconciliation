@@ -2,6 +2,7 @@ import os
 from collections.abc import Iterator
 
 import pytest
+from redis import Redis
 from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
@@ -32,6 +33,27 @@ def clean_test_database(test_engine: Engine) -> Iterator[None]:
                 "dictionary_entries, dictionary_version, email_outbox, auth_throttle CASCADE"
             )
         )
+    yield
+
+
+@pytest.fixture(scope="session")
+def test_redis() -> Iterator[Redis]:
+    redis_url = os.environ.get("TEST_REDIS_URL")
+    if not redis_url:
+        pytest.fail("TEST_REDIS_URL must point to a dedicated disposable database")
+    client = Redis.from_url(redis_url, socket_timeout=2, socket_connect_timeout=2)
+    # Database 0 is the one of the development site; it is never flushed.
+    if not client.connection_pool.connection_kwargs.get("db"):
+        pytest.fail("TEST_REDIS_URL must name a database other than 0")
+    try:
+        yield client
+    finally:
+        client.close()
+
+
+@pytest.fixture(autouse=True)
+def clean_test_redis(test_redis: Redis) -> Iterator[None]:
+    test_redis.flushdb()
     yield
 
 

@@ -12,9 +12,9 @@ FRONTEND_URL="http://127.0.0.1:5173"
 [ -f .env ] || { echo "→ .env не найден, копирую из .env.example"; cp .env.example .env; }
 set -a; . ./.env; set +a
 
-echo "→ PostgreSQL и ловушка писем (docker compose)"
+echo "→ PostgreSQL, Redis и ловушка писем (docker compose)"
 docker info >/dev/null 2>&1 || { echo "Docker не запущен. Откройте Docker Desktop и повторите."; exit 1; }
-docker compose up -d --wait postgres mailpit
+docker compose up -d --wait postgres redis mailpit
 echo "→ Письма: http://127.0.0.1:8025"
 
 # Локальная почта: значения из .env важнее этих.
@@ -25,6 +25,8 @@ export EMAIL_AUTH_ENABLED="${EMAIL_AUTH_ENABLED:-true}"
 # Только для локальной разработки: на сервере значения свои, по умолчанию их нет.
 export AUTH_PEPPER="${AUTH_PEPPER:-local-development-only-pepper-not-a-secret}"
 export OUTBOX_KEY="${OUTBOX_KEY:-bG9jYWwtZGV2ZWxvcG1lbnQtb25seS1vdXRib3gtayE=}"
+
+export REDIS_URL="${REDIS_URL:-redis://127.0.0.1:${REDIS_PORT:-6379}/0}"
 
 echo "→ Зависимости"
 uv sync --locked
