@@ -102,6 +102,20 @@ asset=$(grep -oE '/assets/[A-Za-z0-9._-]+\.js' "$WORKDIR/body" | head -n 1 || tr
 
 expect_status "$asset" 200
 
+# An import through nginx, the API, Redis and the worker. A loopback address is
+# refused by the worker itself, so the check needs no network.
+echo "stack-smoke: import by link"
+job=$(curl -sS --max-time 10 -H 'Content-Type: application/json' \
+  -d '{"url":"http://127.0.0.1/"}' "$BASE/api/v1/reader/imports" |
+  python3 -c 'import json, sys; print(json.load(sys.stdin)["id"])') || fail "import: not accepted"
+outcome=""
+for _ in $(seq 30); do
+  outcome=$(curl -sS --max-time 10 "$BASE/api/v1/reader/imports/$job")
+  [[ $outcome == *'"failed"'* ]] && break
+  sleep 1
+done
+[[ $outcome == *'"invalid_url"'* ]] || fail "import: the worker did not answer: $outcome"
+
 # Flag off, no SMTP: an email account made before a rollback still signs in and
 # resets its password, cleanup reports, and the limits answer 429.
 echo "stack-smoke: email auth with the flag off"
