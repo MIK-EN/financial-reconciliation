@@ -1,7 +1,8 @@
 """Cache-aside for dictionary lookups: Redis, then PostgreSQL, then Redis again.
 
 Keys carry the SHA of the loaded dictionary, so a new dictionary does not see
-old entries. The process reads the SHA once: a release restarts it. Only found
+old entries. The process reads the SHA once: a release restarts it, and until
+then it may store new words under the old SHA, for one TTL at most. Only found
 words are stored, so unknown input cannot fill the memory. Any Redis error is a
 miss: the dictionary works without Redis.
 """
