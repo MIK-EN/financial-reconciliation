@@ -31,6 +31,8 @@ export function authErrorMessage(error: unknown): string {
       return "Проверьте адрес почты и пароль.";
     case "mail_unavailable":
       return "Сейчас не получается отправить письмо. Попробуйте позже.";
+    case "login_unavailable":
+      return "Вход по паролю временно недоступен. Попробуйте позже.";
     case "busy":
       return "Сервис занят. Повторите через несколько секунд.";
     case "already_authenticated":

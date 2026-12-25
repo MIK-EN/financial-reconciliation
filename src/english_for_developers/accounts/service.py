@@ -9,7 +9,11 @@ from sqlalchemy.orm import Session
 
 from english_for_developers.accounts.activity import record_claimed_steps, record_event
 from english_for_developers.accounts.email_address import normalize_email
-from english_for_developers.accounts.login_limits import SCOPE, login_key, reserve_attempt
+from english_for_developers.accounts.login_limits import (
+    clear_attempts,
+    login_key,
+    reserve_attempt,
+)
 from english_for_developers.accounts.passwords import (
     hash_password,
     hashing_slot,
@@ -23,7 +27,6 @@ from english_for_developers.accounts.sessions import (
     issue_session_token,
     require_csrf_token,
 )
-from english_for_developers.accounts.throttle import reset
 from english_for_developers.api.errors import ApiError
 from english_for_developers.api.schemas import AccountContext
 from english_for_developers.storage.models import BrowserSession, OnboardingRun, User
@@ -87,6 +90,7 @@ def login(
     ttl_days: int,
     *,
     pepper: str,
+    redis_url: str,
 ) -> tuple[AccountContext, str]:
     """Sign in by email or username; without a pepper there is no per-account limit."""
     by_email = "@" in identifier
@@ -112,9 +116,10 @@ def login(
     with hashing_slot():  # A busy answer must not count as a failed attempt.
         if key:
             try:
-                reserve_attempt(db, key)
-            except ApiError:
-                record_failure(db, "auth.login.delayed", user_id, meta)
+                reserve_attempt(redis_url, key)
+            except ApiError as error:
+                if error.status_code == 429:
+                    record_failure(db, "auth.login.delayed", user_id, meta)
                 raise
         verified = verify_password(password, password_hash)
     if credentials is None or stored is None or not verified:
@@ -143,8 +148,6 @@ def login(
         current = None if user is None else (user.email if by_email else user.username)
         if user is None or user.password_hash != password_hash or current != identifier:
             raise ApiError(401, "invalid_credentials", "Invalid username or password")
-        if key:
-            reset(db, SCOPE, key)
         for previous in sessions:
             if (
                 previous.token_hash == auth_hash
@@ -173,6 +176,8 @@ def login(
             expires_at=auth.expires_at,
         )
     # Constraint errors roll back and are mapped to a safe 503 by the API handler.
+    if key:
+        clear_attempts(redis_url, key)
     return context, token
 
 

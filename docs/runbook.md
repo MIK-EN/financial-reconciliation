@@ -25,6 +25,8 @@ dc() { docker compose --env-file .env.production -f deploy/compose.production.ya
 
 Выключен, пока `EMAIL_AUTH_ENABLED` не равен `true`: новые регистрации, ссылки сброса и привязка почты отвечают `404 email_auth_disabled`, уже выданные коды и ссылки работают, существующие email-аккаунты входят.
 
+Паузы после неверных паролей лежат в Redis (ключи `login:*`, 24 ч); пока Redis не отвечает, вход по паролю отвечает `503 login_unavailable` (вход через Telegram работает). Без `AUTH_PEPPER` пауз нет и Redis входу не нужен.
+
 **Переменные** (`.env.production`; значения с пробелами — в кавычках, файл читает shell): `EMAIL_AUTH_ENABLED`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_TLS` (`starttls`|`ssl`), `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM` (`'English for Developers <no-reply@example.ru>'`), `MAIL_DAILY_CAP`, `PUBLIC_BASE_URL` (`https://<DOMAIN>`), `AUTH_PEPPER` (`openssl rand -hex 32`), `OUTBOX_KEY` (`openssl rand -base64 32 | tr '+/' '-_'`). `AUTH_PEPPER` и `OUTBOX_KEY` в бэкап БД не попадают: храните их отдельно.
 
 **На VPS** команды ниже выполняйте с образами выпуска, иначе compose возьмёт локальные `:local`:

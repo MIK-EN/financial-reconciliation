@@ -1,15 +1,16 @@
 """Sign-in by email or username and the pauses after failed attempts."""
 
 from datetime import UTC, datetime, timedelta
-from threading import Thread
 from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, event, text
+from redis import Redis
+from redis.exceptions import RedisError
+from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
-from english_for_developers.accounts import passwords
+from english_for_developers.accounts import passwords, service
 from english_for_developers.accounts.passwords import hash_password
 from english_for_developers.storage.models import User
 from tests.integration import email_auth as auth
@@ -44,20 +45,19 @@ def _login(client: TestClient, headers: dict, identifier: str, password: str = W
     )
 
 
-def _end_pause(engine: Engine) -> None:
-    with engine.begin() as connection:
-        connection.execute(text("UPDATE auth_throttle SET blocked_until = now()"))
+def _counters(redis: Redis) -> list[bytes]:
+    return list(redis.scan_iter("login:*"))
 
 
-def _state(engine: Engine) -> tuple[int, float | None]:
-    with engine.connect() as connection:
-        count, pause = connection.execute(
-            text(
-                "SELECT count, extract(epoch FROM blocked_until - window_start) "
-                "FROM auth_throttle WHERE scope = 'login_id'"
-            )
-        ).one()
-    return count, None if pause is None else float(pause)
+def _end_pause(redis: Redis) -> None:
+    for key in _counters(redis):
+        redis.hset(key, "blocked_until", 0)
+
+
+def _state(redis: Redis) -> tuple[int, float | None]:
+    (key,) = _counters(redis)
+    count, seen, blocked = redis.hmget(key, ["count", "seen", "blocked_until"])
+    return int(count), None if blocked is None else (int(blocked) - int(seen)) / 1000
 
 
 @pytest.mark.parametrize("identifier", [" READER@Example.test ", "Reader_One"])
@@ -84,44 +84,43 @@ def test_the_old_username_field_still_works_and_one_name_is_required() -> None:
 
 
 def test_pauses_start_after_five_failures_double_and_stop_at_fifteen_minutes(
-    test_engine: Engine,
+    test_redis: Redis,
 ) -> None:
     client, headers = auth.browser()
     assert [_login(client, headers, EMAIL).status_code for _ in range(5)] == [401] * 5
     refused = _login(client, headers, EMAIL, auth.PASSWORD)
     assert (refused.status_code, refused.json()["code"]) == (429, "rate_limited")
     assert 29 <= int(refused.headers["retry-after"]) <= 30
-    before = _state(test_engine)
+    before = _state(test_redis)
     assert _login(client, headers, EMAIL).status_code == 429
-    assert _state(test_engine) == before == (5, 30.0), "waiting must not extend the pause"
+    assert _state(test_redis) == before == (5, 30.0), "waiting must not extend the pause"
     pauses = []
     for _ in range(6):
-        _end_pause(test_engine)
+        _end_pause(test_redis)
         assert _login(client, headers, EMAIL).status_code == 401
-        pauses.append(_state(test_engine)[1])
+        pauses.append(_state(test_redis)[1])
     assert pauses == [60.0, 120.0, 240.0, 480.0, 900.0, 900.0]
 
 
-def test_a_success_forgets_the_failures_and_both_names_share_them(test_engine: Engine) -> None:
+def test_a_success_forgets_the_failures_and_both_names_share_them(test_redis: Redis) -> None:
     client, headers = auth.browser()
     for name in (EMAIL, USERNAME, EMAIL, USERNAME):
         assert _login(client, headers, name).status_code == 401
-    assert _state(test_engine)[0] == 4 and auth.count(test_engine, "auth_throttle") == 1
+    assert _state(test_redis)[0] == 4 and len(_counters(test_redis)) == 1
     assert _login(client, headers, EMAIL, auth.PASSWORD).status_code == 200
-    assert auth.count(test_engine, "auth_throttle") == 0
+    assert _counters(test_redis) == []
 
 
-def test_old_failures_are_forgotten_after_a_day(test_engine: Engine) -> None:
+def test_failures_are_forgotten_a_day_after_the_last_counted_one(test_redis: Redis) -> None:
     client, headers = auth.browser()
     for _ in range(5):
         _login(client, headers, EMAIL)
-    with test_engine.begin() as connection:
-        connection.execute(
-            text("UPDATE auth_throttle SET window_start = window_start - :day"),
-            {"day": timedelta(hours=24)},
-        )
-    assert _login(client, headers, EMAIL).status_code == 401
-    assert _state(test_engine) == (1, None)
+    (key,) = _counters(test_redis)
+    day = timedelta(hours=24) // timedelta(milliseconds=1)
+    assert day - 10_000 < test_redis.pttl(key) <= day
+    test_redis.pexpire(key, 60_000)
+    assert _login(client, headers, EMAIL).status_code == 429
+    assert test_redis.pttl(key) <= 60_000, "a refusal must not keep the counter alive"
 
 
 def test_an_unknown_name_and_a_passwordless_account_answer_like_a_wrong_password(
@@ -149,32 +148,36 @@ def test_parallel_guesses_cannot_exceed_five_checks(test_engine: Engine) -> None
     assert sorted(statuses) == [401] * 5 + [429] * 5
 
 
-def test_a_success_elsewhere_cannot_remove_the_counter_mid_attempt(test_engine: Engine) -> None:
+@pytest.mark.parametrize("redis_url", ["", "redis://127.0.0.1:1/0", "not-a-url"])
+def test_without_redis_the_password_is_not_checked(
+    monkeypatch: pytest.MonkeyPatch, test_engine: Engine, redis_url: str
+) -> None:
+    client, headers = auth.browser()
+    monkeypatch.setenv("REDIS_URL", redis_url)
+    monkeypatch.setattr(service, "verify_password", lambda *_: pytest.fail("checked"))
+
+    response = _login(client, headers, EMAIL, auth.PASSWORD)
+
+    assert (response.status_code, response.json()["code"]) == (503, "login_unavailable")
+    assert auth.count(test_engine, "security_events") == 0
+
+
+def test_a_counter_that_cannot_be_cleared_does_not_fail_the_sign_in(
+    monkeypatch: pytest.MonkeyPatch, test_redis: Redis
+) -> None:
+    def refuse(*_: object) -> None:
+        raise RedisError("synthetic")
+
     client, headers = auth.browser()
     assert _login(client, headers, EMAIL).status_code == 401
-    deleting: list[Thread] = []
+    monkeypatch.setattr(Redis, "delete", refuse)
 
-    def delete_counter() -> None:
-        with test_engine.begin() as connection:
-            connection.execute(text("DELETE FROM auth_throttle"))
-
-    def after_insert(_conn: object, _cursor: object, statement: str, *_args: object) -> None:
-        if statement.startswith("INSERT INTO auth_throttle") and not deleting:
-            deleting.append(Thread(target=delete_counter))
-            deleting[0].start()
-            deleting[0].join(timeout=0.5)  # Blocked while the row is locked.
-
-    event.listen(Engine, "after_cursor_execute", after_insert)
-    try:
-        response = _login(client, headers, EMAIL)
-    finally:
-        event.remove(Engine, "after_cursor_execute", after_insert)
-    deleting[0].join(timeout=5)
-    assert response.status_code == 401
+    assert _login(client, headers, EMAIL, auth.PASSWORD).status_code == 200
+    assert len(_counters(test_redis)) == 1
 
 
 def test_a_busy_hasher_is_not_a_failed_attempt(
-    monkeypatch: pytest.MonkeyPatch, test_engine: Engine
+    monkeypatch: pytest.MonkeyPatch, test_redis: Redis
 ) -> None:
     monkeypatch.setattr(passwords, "SLOT_WAIT_SECONDS", 0.1)
     client, headers = auth.browser()
@@ -186,16 +189,17 @@ def test_a_busy_hasher_is_not_a_failed_attempt(
         for _ in range(4):
             passwords._SLOTS.release()
     assert (response.status_code, response.json()["code"]) == (503, "busy")
-    assert auth.count(test_engine, "auth_throttle") == 0
+    assert _counters(test_redis) == []
 
 
-def test_without_a_pepper_sign_in_works_without_the_limit(
-    monkeypatch: pytest.MonkeyPatch, test_engine: Engine
+def test_without_a_pepper_sign_in_needs_no_redis(
+    monkeypatch: pytest.MonkeyPatch, test_redis: Redis
 ) -> None:
     monkeypatch.setenv("EMAIL_AUTH_ENABLED", "false")
     monkeypatch.delenv("AUTH_PEPPER")
     monkeypatch.delenv("SMTP_HOST")
+    monkeypatch.setenv("REDIS_URL", "redis://127.0.0.1:1/0")
     client, headers = auth.browser()
     assert [_login(client, headers, EMAIL).status_code for _ in range(7)] == [401] * 7
     assert _login(client, headers, EMAIL, auth.PASSWORD).status_code == 200
-    assert auth.count(test_engine, "auth_throttle") == 0
+    assert _counters(test_redis) == []

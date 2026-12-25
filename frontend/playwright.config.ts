@@ -16,6 +16,7 @@ const DATABASE =
   'case "$TEST_DATABASE_URL" in *_test) ;; ' +
   '*) echo "Refusing to run E2E: TEST_DATABASE_URL must end with _test" >&2; exit 1;; esac; ' +
   'export DATABASE_URL="$TEST_DATABASE_URL"; ' +
+  'export REDIS_URL="${TEST_REDIS_URL:-redis://127.0.0.1:6379/15}"; ' +
   // E2E replaces Telegram itself; a real client id from .env must not leak in.
   "unset TELEGRAM_CLIENT_ID; ";
 

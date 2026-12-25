@@ -31,6 +31,7 @@ ENV = {
 
 def enable(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DATABASE_URL", os.environ["TEST_DATABASE_URL"])
+    monkeypatch.setenv("REDIS_URL", os.environ["TEST_REDIS_URL"])
     for name, value in ENV.items():
         monkeypatch.setenv(name, value)
 

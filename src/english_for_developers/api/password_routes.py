@@ -41,9 +41,11 @@ def forgot_password(
 @router.post("/reset", status_code=204)
 def reset_password(
     body: ResetRequest,
-    _settings: Settings = Depends(_origin_checked),  # noqa: B008
+    settings: Settings = Depends(_origin_checked),  # noqa: B008
     mail: EmailSettings = Depends(get_email_settings),  # noqa: B008
     db: Session = Depends(get_db),  # noqa: B008
 ) -> Response:
-    password_reset.reset_password(db, mail, token=body.token, password=body.password)
+    password_reset.reset_password(
+        db, mail, token=body.token, password=body.password, redis_url=settings.redis_url
+    )
     return Response(status_code=204)

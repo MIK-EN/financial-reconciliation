@@ -1,27 +1,50 @@
 """Pauses after failed sign-ins: 30 s after five, doubling up to 15 minutes.
 
-The attempt is counted and committed before the password is checked, so
-parallel requests cannot exceed the limit and a failing answer cannot roll the
-counter back. A success deletes the counter. Refusals during a pause change
-nothing, so the pause never grows while one waits.
+The counter lives in Redis. One Lua script counts the attempt before the
+password is checked, so parallel requests cannot exceed the limit and a failing
+answer cannot roll the counter back. A success deletes the counter. Refusals
+during a pause change nothing, so the pause never grows while one waits. The
+key expires a day after the last counted attempt.
 """
 
-from datetime import UTC, datetime, timedelta
+import logging
+from datetime import timedelta
+from typing import cast
 from uuid import UUID
 
-from sqlalchemy import select
-from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.orm import Session
+from redis.exceptions import RedisError
 
 from english_for_developers.accounts.keyed_hash import keyed_hash
 from english_for_developers.accounts.mail_limits import too_many
-from english_for_developers.storage.email_models import AuthThrottle
+from english_for_developers.api.errors import ApiError
+from english_for_developers.redis_client import redis_client
 
 SCOPE = "login_id"
 FREE_ATTEMPTS = 5
 FIRST_PAUSE = timedelta(seconds=30)
 MAX_PAUSE = timedelta(minutes=15)
 FORGET_AFTER = timedelta(hours=24)
+logger = logging.getLogger("english_for_developers.auth")
+
+# Returns the milliseconds left of a pause, or 0 when the attempt is counted.
+# The clock is the server's, so every API process agrees on it.
+_RESERVE = """
+local time = redis.call('TIME')
+local now = time[1] * 1000 + math.floor(time[2] / 1000)
+local blocked = tonumber(redis.call('HGET', KEYS[1], 'blocked_until') or 0)
+if blocked > now then
+    return blocked - now
+end
+local count = redis.call('HINCRBY', KEYS[1], 'count', 1)
+redis.call('HSET', KEYS[1], 'seen', now)
+local free = tonumber(ARGV[1])
+if count >= free then
+    local pause = math.min(tonumber(ARGV[2]) * 2 ^ math.min(count - free, 10), tonumber(ARGV[3]))
+    redis.call('HSET', KEYS[1], 'blocked_until', now + pause)
+end
+redis.call('PEXPIRE', KEYS[1], ARGV[4])
+return 0
+"""
 
 
 def login_key(pepper: str, user_id: UUID | None, identifier: str) -> str:
@@ -30,36 +53,48 @@ def login_key(pepper: str, user_id: UUID | None, identifier: str) -> str:
     return keyed_hash(pepper, SCOPE, value)
 
 
-def _pause(failures: int) -> timedelta:
-    doubled: timedelta = FIRST_PAUSE * 2 ** min(failures - FREE_ATTEMPTS, 10)
-    return min(doubled, MAX_PAUSE)
+def _milliseconds(span: timedelta) -> int:
+    return span // timedelta(milliseconds=1)
 
 
-def reserve_attempt(db: Session, key: str) -> None:
-    """Count one attempt in its own transaction, or raise 429 with the time left."""
-    with db.begin():
-        # DO UPDATE, not DO NOTHING: it locks an existing row, so a parallel
-        # success cannot delete it before the SELECT below.
-        db.execute(
-            insert(AuthThrottle)
-            .values(scope=SCOPE, key_hmac=key, window_start=datetime.now(UTC), count=0)
-            .on_conflict_do_update(
-                index_elements=[AuthThrottle.scope, AuthThrottle.key_hmac],
-                set_={"count": AuthThrottle.count},
-            )
+def _unavailable() -> ApiError:
+    return ApiError(503, "login_unavailable", "Password sign-in is temporarily unavailable")
+
+
+def reserve_attempt(redis_url: str, key: str) -> None:
+    """Count one attempt, or raise 429 with the time left.
+
+    Without Redis the password is not checked at all (503): an unlimited sign-in
+    is worse than a closed one.
+    """
+    if not redis_url:
+        raise _unavailable()
+    try:
+        script = redis_client(redis_url).register_script(_RESERVE)
+        left = cast(
+            int,
+            script(
+                keys=[f"login:{key}"],
+                args=[
+                    FREE_ATTEMPTS,
+                    _milliseconds(FIRST_PAUSE),
+                    _milliseconds(MAX_PAUSE),
+                    _milliseconds(FORGET_AFTER),
+                ],
+            ),
         )
-        row = db.scalars(
-            select(AuthThrottle)
-            .where(AuthThrottle.scope == SCOPE, AuthThrottle.key_hmac == key)
-            .with_for_update()
-            .execution_options(populate_existing=True)
-        ).one()
-        now = datetime.now(UTC)  # The row lock may have been waited for.
-        if row.window_start <= now - FORGET_AFTER:
-            row.count, row.blocked_until = 0, None
-        if row.blocked_until is not None and row.blocked_until > now:
-            raise too_many(row.blocked_until - now)
-        row.count += 1
-        row.window_start = now
-        if row.count >= FREE_ATTEMPTS:
-            row.blocked_until = now + _pause(row.count)
+    except (RedisError, ValueError):  # ValueError: a malformed REDIS_URL.
+        logger.error("sign-in limit is unavailable")
+        raise _unavailable() from None
+    if left:
+        raise too_many(timedelta(milliseconds=left))
+
+
+def clear_attempts(redis_url: str, key: str) -> None:
+    """Forget the failures after the database commit; a lost delete only expires."""
+    if not redis_url:
+        return
+    try:
+        redis_client(redis_url).delete(f"login:{key}")
+    except (RedisError, ValueError):
+        logger.warning("sign-in counter was not cleared")
