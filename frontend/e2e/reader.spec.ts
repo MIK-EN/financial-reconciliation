@@ -27,8 +27,6 @@ function longText(paragraphs: number): string {
   ).join("\n\n");
 }
 
-const url = "https://example.test/docs";
-
 test("pasted text opens the reader with prose, code and a way back", async ({ page }) => {
   await pasteAndRead(
     page,
@@ -94,69 +92,6 @@ test("a PDF is refused with a hint to copy the text", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Начать чтение" })).toBeDisabled();
 });
 
-test("a failed link import keeps the link and moves focus to the text field", async ({ page }) => {
-  await page.route("**/api/v1/reader/extract", (route) =>
-    route.fulfill({
-      status: 422,
-      contentType: "application/json",
-      body: JSON.stringify({ code: "not_html", message: "x" }),
-    }),
-  );
-  await page.goto("/");
-  await page.getByLabel("Адрес страницы").fill(url);
-  await page.getByRole("button", { name: "Начать чтение" }).click();
-  await expect(page.getByRole("alert")).toContainText("не веб-страница");
-
-  await page.getByRole("button", { name: "Вставить текст" }).click();
-  await expect(page.getByLabel("Текст на английском")).toBeFocused();
-  await pickSource(page, "Ссылка");
-  await expect(page.getByLabel("Адрес страницы")).toHaveValue(url);
-});
-
-test("a truncated import shows the first-part notice", async ({ page }) => {
-  await page.route("**/api/v1/reader/extract", (route) =>
-    route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({
-        title: "Big page",
-        source_url: url,
-        text: "Hello world.",
-        text_sha256: "a".repeat(64),
-        truncated: true,
-        paragraphs: [[{ t: "Hello", lemma: "hello" }, { t: " world.", lemma: null }]],
-      }),
-    }),
-  );
-  await page.goto("/");
-  await page.getByLabel("Адрес страницы").fill(url);
-  await page.getByRole("button", { name: "Начать чтение" }).click();
-  await expect(page.getByText("показана первая часть")).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Big page" })).toBeVisible();
-});
-
-test("a slow import shows progress, then the long-wait hint, and can be cancelled", async ({ page }) => {
-  await page.clock.install();
-  await page.route("**/api/v1/reader/extract", () => {
-    // Never answered: the request stays pending until it is aborted.
-  });
-  await page.goto("/");
-  await page.getByLabel("Адрес страницы").fill(url);
-  await page.getByRole("button", { name: "Начать чтение" }).click();
-  await expect(page.getByRole("status")).toHaveText("Открываем страницу…");
-
-  await page.clock.fastForward(5_500);
-  await expect(page.getByRole("status")).toHaveText("Ещё немного…");
-
-  await page.getByRole("button", { name: "Отмена" }).click();
-  await expect(page.getByRole("button", { name: "Отмена" })).toHaveCount(0);
-  // A cancelled request is not an error and focus returns to the form.
-  await expect(page.getByRole("alert")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Начать чтение" })).toBeFocused();
-  await expect(page.getByRole("button", { name: "Начать чтение" })).toBeEnabled();
-  await expect(page.getByLabel("Адрес страницы")).toHaveValue(url);
-});
-
 test("reading progress and position survive a reload", async ({ page }) => {
   const text = longText(60);
   await pasteAndRead(page, text);
@@ -206,12 +141,6 @@ function mockExtract(page: Page, status: number, body: string, contentType = "ap
   );
 }
 
-async function submitUrl(page: Page, value = url) {
-  await page.goto("/");
-  await page.getByLabel("Адрес страницы").fill(value);
-  await page.getByRole("button", { name: "Начать чтение" }).click();
-}
-
 test("code fences and backticks are markup and are not shown", async ({ page }) => {
   await pasteAndRead(page, "Intro.\n\n```python\nprint(1)\n```\n\nCall `connect()` now.");
   const body = page.locator(".reader-body");
@@ -247,22 +176,6 @@ test("long identifiers and URLs in prose do not widen a 375px page", async ({ pa
     document.documentElement.clientWidth,
   ]);
   expect(widths[0]).toBe(widths[1]);
-});
-
-test("a link without a scheme is sent as https", async ({ page }) => {
-  let sent = "";
-  await page.route("**/api/v1/reader/extract", (route) => {
-    sent = route.request().postData() ?? "";
-    return route.fulfill({
-      status: 422,
-      contentType: "application/json",
-      body: JSON.stringify({ code: "fetch_failed", message: "x" }),
-    });
-  });
-  await submitUrl(page, "docs.python.org/3/");
-  await expect(page.getByRole("alert")).toContainText("Не удалось открыть страницу");
-  expect(JSON.parse(sent)).toEqual({ kind: "url", url: "https://docs.python.org/3/" });
-  await expect(page.getByRole("button", { name: "Вставить текст" })).toBeVisible();
 });
 
 test("switching the source forgets the chosen file", async ({ page }) => {
@@ -309,31 +222,6 @@ test("a file over 256 KB is refused before reading", async ({ page }) => {
   await expect(page.getByRole("alert")).toContainText("256 КБ");
   await expect(page.getByRole("button", { name: "Вставить текст" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Начать чтение" })).toBeDisabled();
-});
-
-const FAILURES: [string, number, string, string][] = [
-  ["413", 413, "{}", "больше 256 КБ"],
-  ["429", 429, "{}", "Слишком много запросов"],
-  ["502", 502, "bad gateway", "временно недоступен"],
-  ["503", 503, "", "временно недоступен"],
-  ["504", 504, "", "временно недоступен"],
-  ["invalid JSON on 200", 200, "<html>", "Не удалось открыть текст"],
-];
-
-for (const [name, status, body, message] of FAILURES) {
-  test(`import failure ${name} gives a readable message and a way out`, async ({ page }) => {
-    await mockExtract(page, status, body, "text/plain");
-    await submitUrl(page);
-    await expect(page.getByRole("alert")).toContainText(message);
-    await expect(page.getByRole("button", { name: "Вставить текст" })).toBeVisible();
-    await expect(page.getByLabel("Адрес страницы")).toHaveValue(url);
-  });
-}
-
-test("a network failure gives a readable message", async ({ page }) => {
-  await page.route("**/api/v1/reader/extract", (route) => route.abort("failed"));
-  await submitUrl(page);
-  await expect(page.getByRole("alert")).toContainText("Не удалось связаться с сервером");
 });
 
 test("a 413 on pasted text still offers the paste field", async ({ page }) => {

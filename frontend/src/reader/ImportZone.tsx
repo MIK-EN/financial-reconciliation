@@ -9,6 +9,7 @@ import {
   isAbort,
   isTooLarge,
 } from "./api";
+import { importByUrl } from "./import-job";
 import { SAMPLE_TEXT } from "./sample";
 import "./import.css";
 
@@ -92,7 +93,10 @@ export function ImportZone({ onImported }: { onImported: (article: Extracted) =>
     setPhase("loading");
     slowTimerRef.current = window.setTimeout(() => setPhase("slow"), SLOW_AFTER_MS);
     try {
-      const article = await extractText(input, controller.signal);
+      const article =
+        input.kind === "url"
+          ? await importByUrl(input.url, controller.signal)
+          : await extractText(input, controller.signal);
       onImported(article);
     } catch (caught) {
       if (isAbort(caught)) return;

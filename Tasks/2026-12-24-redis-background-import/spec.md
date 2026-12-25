@@ -92,7 +92,7 @@ Cache-aside: Redis → при промахе PostgreSQL → запись в Redi
 | T3 ✅ | Кэш словаря и замер «до и после» | `reader/dictionary_cache.py`, маршрут словаря, тесты | 180 |
 | T4 ✅ | Celery: приложение, хранилище задач, задача, сервис `worker` | `jobs/{app,store,import_article}.py`, compose, тесты | 300 |
 | T5 ✅ | API импорта и лимиты nginx | `api/import_routes.py`, `app.py`, `nginx.conf`, тесты | 280 |
-| T6 | Фронт: опрос статуса, e2e с настоящим worker | `reader/import-job.ts`, `ImportZone.tsx`, `playwright.config.ts`, e2e | 300 |
+| T6 ✅ | Фронт: опрос статуса, e2e с настоящим worker | `reader/import-job.ts`, `ImportZone.tsx`, `playwright.config.ts`, e2e | 300 |
 | T7 | Убрать синхронный `kind=url`, проверка импорта в stack smoke, документы | `reader_routes.py`, `stack-smoke.sh`, `docs/` | 150 |
 
 Порядок строгий; параллельно можно только T2 и T3.
