@@ -13,6 +13,8 @@ from typing import cast
 
 from redis import Redis
 
+from english_for_developers.jobs.app import QUEUE
+
 TTL_SECONDS = 5 * 60
 MAX_STARTS = 2
 # A record still waiting after this long is reported as failed: after a hard
@@ -24,7 +26,9 @@ WAITING_KEY = "import:waiting"
 
 _CREATE = """
 redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', tonumber(ARGV[1]) - tonumber(ARGV[2]))
-if redis.call('ZCARD', KEYS[1]) >= tonumber(ARGV[3]) then
+-- The broker's list too: with the worker down its messages outlive their places.
+if redis.call('ZCARD', KEYS[1]) >= tonumber(ARGV[3])
+    or redis.call('LLEN', KEYS[3]) >= tonumber(ARGV[3]) then
     return 0
 end
 redis.call('ZADD', KEYS[1], ARGV[1], ARGV[4])
@@ -94,7 +98,7 @@ def create(redis: Redis, job_id: str) -> bool:
     """Take a place in the queue; False when it is full."""
     script = redis.register_script(_CREATE)
     args: list[str | int | float] = [time.time(), STALE_SECONDS, MAX_WAITING, job_id, TTL_SECONDS]
-    return bool(script(keys=[WAITING_KEY, _job_key(job_id)], args=args))
+    return bool(script(keys=[WAITING_KEY, _job_key(job_id), QUEUE], args=args))
 
 
 def discard(redis: Redis, job_id: str) -> None:

@@ -123,6 +123,17 @@ def test_a_started_job_frees_its_place(client: TestClient, test_redis: Redis) ->
     _create(client)
 
 
+def test_a_stopped_worker_cannot_let_the_queue_grow(client: TestClient, test_redis: Redis) -> None:
+    for _ in range(store.MAX_WAITING):
+        _create(client)
+    test_redis.delete(store.WAITING_KEY)  # The places have expired, the messages have not.
+
+    response = client.post(BASE, json={"url": URL})
+
+    assert (response.status_code, response.json()["code"]) == (503, "import_busy")
+    assert test_redis.llen("imports") == store.MAX_WAITING
+
+
 def _silent_server() -> socket.socket:
     server = socket.socket()
     server.bind(("127.0.0.1", 0))
