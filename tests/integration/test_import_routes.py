@@ -118,6 +118,7 @@ def test_parallel_requests_cannot_overfill_the_queue(client: TestClient, test_re
 def test_a_started_job_frees_its_place(client: TestClient, test_redis: Redis) -> None:
     ids = [_create(client) for _ in range(store.MAX_WAITING)]
 
+    test_redis.rpop("imports")  # The worker takes the message, then starts the job.
     assert store.start(test_redis, ids[0])
 
     _create(client)
