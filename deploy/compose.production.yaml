@@ -46,6 +46,28 @@ services:
       timeout: 5s
       retries: 10
 
+  # Not published and not backed up: nothing here outlives a day.
+  redis:
+    image: redis:8-alpine
+    restart: unless-stopped
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        exec docker-entrypoint.sh redis-server --requirepass "$$REDISCLI_AUTH" \
+          --maxmemory 64mb --maxmemory-policy noeviction \
+          --appendonly yes --appendfsync everysec
+    environment:
+      # Also read by redis-cli, so the healthcheck needs no argument.
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?REDIS_PASSWORD is required}
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
   backend:
     build:
       context: ..
@@ -60,6 +82,7 @@ services:
       DATABASE_URL: "postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}"
       EXPECTED_ORIGIN: ${EXPECTED_ORIGIN:?EXPECTED_ORIGIN is required}
       APP_ENV: production
+      REDIS_URL: "redis://:${REDIS_PASSWORD}@redis:6379/0"
       # Optional: empty disables Telegram login (its routes answer 404).
       TELEGRAM_CLIENT_ID: ${TELEGRAM_CLIENT_ID:-}
       TEACHER_USER_ID: ${TEACHER_USER_ID:-}
@@ -179,3 +202,4 @@ services:
 
 volumes:
   postgres_data:
+  redis_data:
