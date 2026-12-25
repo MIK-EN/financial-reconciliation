@@ -24,6 +24,9 @@ FREE_ATTEMPTS = 5
 FIRST_PAUSE = timedelta(seconds=30)
 MAX_PAUSE = timedelta(minutes=15)
 FORGET_AFTER = timedelta(hours=24)
+# The attempt is reserved while a hashing slot is held, and registration and
+# password reset need those slots: a silent Redis must release them quickly.
+RESERVE_TIMEOUT = 0.2
 logger = logging.getLogger("english_for_developers.auth")
 
 # Returns the milliseconds left of a pause, or 0 when the attempt is counted.
@@ -70,7 +73,7 @@ def reserve_attempt(redis_url: str, key: str) -> None:
     if not redis_url:
         raise _unavailable()
     try:
-        script = redis_client(redis_url).register_script(_RESERVE)
+        script = redis_client(redis_url, RESERVE_TIMEOUT).register_script(_RESERVE)
         left = cast(
             int,
             script(

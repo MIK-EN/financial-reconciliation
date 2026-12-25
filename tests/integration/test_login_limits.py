@@ -1,5 +1,7 @@
 """Sign-in by email or username and the pauses after failed attempts."""
 
+import socket
+import time
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
@@ -203,3 +205,29 @@ def test_without_a_pepper_sign_in_needs_no_redis(
     assert [_login(client, headers, EMAIL).status_code for _ in range(7)] == [401] * 7
     assert _login(client, headers, EMAIL, auth.PASSWORD).status_code == 200
     assert _counters(test_redis) == []
+
+
+def test_a_silent_redis_refuses_the_sign_in_quickly(monkeypatch: pytest.MonkeyPatch) -> None:
+    client, headers = auth.browser()
+    with socket.socket() as server:
+        server.bind(("127.0.0.1", 0))
+        server.listen(16)
+        monkeypatch.setenv("REDIS_URL", f"redis://127.0.0.1:{server.getsockname()[1]}/0")
+        monkeypatch.setattr(service, "verify_password", lambda *_: pytest.fail("checked"))
+        started = time.monotonic()
+
+        response = _login(client, headers, EMAIL, auth.PASSWORD)
+
+    assert (response.status_code, response.json()["code"]) == (503, "login_unavailable")
+    assert time.monotonic() - started < 0.8, "the hashing slot is held all this time"
+
+
+def test_each_counted_attempt_restarts_the_day(test_redis: Redis) -> None:
+    client, headers = auth.browser()
+    _login(client, headers, EMAIL)
+    (key,) = _counters(test_redis)
+    test_redis.pexpire(key, 60_000)
+
+    _login(client, headers, EMAIL)
+
+    assert test_redis.pttl(key) > 60_000
