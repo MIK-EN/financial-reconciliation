@@ -6,6 +6,8 @@ import { type Extracted, parseExtracted } from "./api";
 const BASE = "/api/v1/reader/imports";
 const POLL_MS = 1_000;
 const LIMIT_MS = 60_000;
+// Polls in a row that may fail: a release restarts the server for a moment.
+const TOLERATED_FAILURES = 3;
 
 function cancelled(): DOMException {
   return new DOMException("The import was cancelled", "AbortError");
@@ -45,6 +47,11 @@ async function request(
   return body as Record<string, unknown>;
 }
 
+function isPassing(error: unknown): boolean {
+  if (error instanceof TypeError) return true; // The network.
+  return error instanceof ApiRequestError && [502, 503, 504].includes(error.status);
+}
+
 async function follow(url: string, signal: AbortSignal): Promise<Extracted> {
   const created = await request(BASE, {
     method: "POST",
@@ -54,9 +61,18 @@ async function follow(url: string, signal: AbortSignal): Promise<Extracted> {
   });
   if (typeof created?.id !== "string") throw new Error("Invalid reader response");
   const status = `${BASE}/${encodeURIComponent(created.id)}`;
+  let failures = 0;
   for (;;) {
     await pause(POLL_MS, signal);
-    const job = await request(status, { signal });
+    let job: Record<string, unknown> | null;
+    try {
+      job = await request(status, { signal });
+      failures = 0;
+    } catch (caught) {
+      failures += 1;
+      if (!isPassing(caught) || failures > TOLERATED_FAILURES) throw caught;
+      continue;
+    }
     if (job === null || job.status === "queued" || job.status === "running") continue;
     if (job.status === "done") return parseExtracted(job.article);
     // 422 stands for "this link did not work"; the code decides the message.

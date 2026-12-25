@@ -66,6 +66,20 @@ test("the status is asked until the article is ready, also after nginx's 429", a
   expect(polls.count).toBe(4);
 });
 
+test("a short outage does not end the import", async ({ page }) => {
+  const down = { status: 502, body: {} };
+  await mockJob(page, down, down, down, { body: { status: "done", article: ARTICLE } });
+  await submitUrl(page);
+  await expect(page.getByRole("heading", { name: "Big page" })).toBeVisible();
+});
+
+test("a lasting outage ends the import with a message", async ({ page }) => {
+  const polls = await mockJob(page, { status: 502, body: {} });
+  await submitUrl(page);
+  await expect(page.getByRole("alert")).toContainText("временно недоступен", { timeout: 10_000 });
+  expect(polls.count).toBe(4);
+});
+
 test("a failed link import keeps the link and moves focus to the text field", async ({ page }) => {
   await mockJob(page, { body: { status: "failed", code: "not_html", message: "x" } });
   await submitUrl(page);
