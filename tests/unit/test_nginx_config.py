@@ -51,3 +51,11 @@ def test_the_app_serves_every_limited_email_route() -> None:
     assert set(limited) <= served
     posts = {path for path in served if "/password/" in path or "/register/" in path}
     assert posts <= set(limited)
+
+
+def test_an_import_is_limited_and_its_status_has_a_wider_zone() -> None:
+    assert "limit_req zone=reader_zone" in _location("/api/v1/reader/imports")
+    status = re.search(r"location /api/v1/reader/imports/ \{(.*?)\n    \}", CONFIG, re.DOTALL)
+    assert status is not None
+    assert "limit_req zone=import_status_zone" in status.group(1)
+    assert "$binary_remote_addr zone=import_status_zone:10m rate=120r/m;" in CONFIG
