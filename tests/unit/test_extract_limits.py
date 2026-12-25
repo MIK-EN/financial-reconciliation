@@ -3,6 +3,9 @@
 import gzip
 import zlib
 
+import gzip
+import zlib
+
 import pytest
 
 from english_for_developers.reader import fetch

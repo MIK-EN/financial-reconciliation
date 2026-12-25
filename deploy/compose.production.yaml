@@ -121,6 +121,8 @@ services:
     restart: unless-stopped
     stop_grace_period: 40s
     mem_limit: 350m
+    # No swap on top: a heavy page is killed instead of slowing the whole server.
+    memswap_limit: 350m
     depends_on:
       redis:
         condition: service_healthy

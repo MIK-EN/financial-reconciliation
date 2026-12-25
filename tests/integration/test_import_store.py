@@ -59,3 +59,17 @@ def test_a_job_waiting_too_long_reads_as_failed(test_redis: Redis) -> None:
     test_redis.hincrbyfloat("import:job:a", "created", -10)
 
     assert store.read(test_redis, "a") == store.Job("failed", code="import_failed")
+
+
+def test_a_job_reported_as_failed_cannot_start_or_succeed_later(test_redis: Redis) -> None:
+    for job_id in ("waiting", "running"):
+        store.create(test_redis, job_id)
+    assert store.start(test_redis, "running")
+    for job_id in ("waiting", "running"):
+        test_redis.hincrbyfloat(f"import:job:{job_id}", "created", -(store.STALE_SECONDS + 1))
+
+    assert not store.start(test_redis, "waiting")
+    store.finish(test_redis, "running", ARTICLE)
+
+    for job_id in ("waiting", "running"):
+        assert test_redis.hget(f"import:job:{job_id}", "status") == b"failed"

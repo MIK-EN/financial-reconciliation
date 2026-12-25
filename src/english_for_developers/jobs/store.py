@@ -19,29 +19,41 @@ MAX_STARTS = 2
 # kill nobody is left to update it.
 STALE_SECONDS = 90
 
-_START = """
+# A record past STALE_SECONDS has already been reported as failed: it becomes so
+# for good, and nobody works for a reader who has left.
+_STALE = """
 local status = redis.call('HGET', KEYS[1], 'status')
 if status ~= 'queued' and status ~= 'running' then
     return 0
 end
+local created = tonumber(redis.call('HGET', KEYS[1], 'created'))
+if tonumber(ARGV[1]) - created > tonumber(ARGV[2]) then
+    redis.call('HSET', KEYS[1], 'status', 'failed', 'code', 'import_failed')
+    return 0
+end
+"""
+
+_START = (
+    _STALE
+    + """
 local starts = redis.call('INCR', KEYS[2])
-redis.call('EXPIRE', KEYS[2], ARGV[1])
-if starts > tonumber(ARGV[2]) then
+redis.call('EXPIRE', KEYS[2], ARGV[3])
+if starts > tonumber(ARGV[4]) then
     redis.call('HSET', KEYS[1], 'status', 'failed', 'code', 'import_failed')
     return 0
 end
 redis.call('HSET', KEYS[1], 'status', 'running')
 return 1
 """
+)
 
-_CLOSE = """
-local status = redis.call('HGET', KEYS[1], 'status')
-if status ~= 'queued' and status ~= 'running' then
-    return 0
-end
-redis.call('HSET', KEYS[1], 'status', ARGV[1], ARGV[2], ARGV[3])
+_CLOSE = (
+    _STALE
+    + """
+redis.call('HSET', KEYS[1], 'status', ARGV[3], ARGV[4], ARGV[5])
 return 1
 """
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -74,17 +86,21 @@ def start(redis: Redis, job_id: str) -> bool:
     """Count a start; False when the job must not run (again)."""
     script = redis.register_script(_START)
     keys = [_job_key(job_id), f"import:attempts:{job_id}"]
-    return bool(script(keys=keys, args=[TTL_SECONDS, MAX_STARTS]))
+    return bool(script(keys=keys, args=[*_age(), TTL_SECONDS, MAX_STARTS]))
+
+
+def _age() -> tuple[float, int]:
+    return time.time(), STALE_SECONDS
 
 
 def finish(redis: Redis, job_id: str, article: Article) -> None:
     fields = [article.title, article.text, article.source_url, article.truncated]
     data = zlib.compress(json.dumps(fields).encode())
-    redis.register_script(_CLOSE)(keys=[_job_key(job_id)], args=["done", "data", data])
+    redis.register_script(_CLOSE)(keys=[_job_key(job_id)], args=[*_age(), "done", "data", data])
 
 
 def fail(redis: Redis, job_id: str, code: str) -> None:
-    redis.register_script(_CLOSE)(keys=[_job_key(job_id)], args=["failed", "code", code])
+    redis.register_script(_CLOSE)(keys=[_job_key(job_id)], args=[*_age(), "failed", "code", code])
 
 
 def read(redis: Redis, job_id: str) -> Job | None:
