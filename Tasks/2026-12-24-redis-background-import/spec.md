@@ -89,7 +89,7 @@ Cache-aside: Redis → при промахе PostgreSQL → запись в Redi
 | T0 | Пробный прогон вне репозитория; итоги — в `research.md` | — | — |
 | T1 ✅ | Redis в окружении: зависимость, настройки, клиент, compose, CI, `dev.sh`, runbook | `pyproject.toml`, `redis_client.py`, `settings.py`, `compose*.yaml`, `ci.yml`, `dev.sh` | 200 |
 | T2 ✅ | Паузы входа в Redis | `accounts/login_limits.py`, `service.py`, `password_reset.py`, тесты | 300 |
-| T3 | Кэш словаря и замер «до и после» | `reader/dictionary_cache.py`, маршрут словаря, тесты | 180 |
+| T3 ✅ | Кэш словаря и замер «до и после» | `reader/dictionary_cache.py`, маршрут словаря, тесты | 180 |
 | T4 | Celery: приложение, хранилище задач, задача, сервис `worker` | `jobs/{app,store,import_article}.py`, compose, тесты | 300 |
 | T5 | API импорта и лимиты nginx | `api/import_routes.py`, `app.py`, `nginx.conf`, тесты | 280 |
 | T6 | Фронт: опрос статуса, e2e с настоящим worker | `reader/import-job.ts`, `ImportZone.tsx`, `playwright.config.ts`, e2e | 300 |

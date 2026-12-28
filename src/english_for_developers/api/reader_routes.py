@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from english_for_developers.api.auth import current_user_id, mutation_user_id
 from english_for_developers.api.dependencies import get_db, get_now, get_settings
 from english_for_developers.api.errors import ApiError
-from english_for_developers.reader import dictionary, fetch, words
+from english_for_developers.reader import dictionary_cache, fetch, words
 from english_for_developers.reader.text import TRUNCATE_BYTES, Token, tokenize
 from english_for_developers.settings import Settings
 from english_for_developers.storage.models import Document, UserWord
@@ -165,8 +165,9 @@ def extract_text(body: ExtractRequest) -> dict[str, object]:
 def get_dictionary_entry(
     lemma: str = Path(max_length=words.MAX_LEMMA_LENGTH, pattern=LEMMA_PATTERN),
     db: Session = Depends(get_db),  # noqa: B008
+    settings: Settings = Depends(get_settings),  # noqa: B008
 ) -> dict[str, object]:
-    meanings = dictionary.lookup(db, lemma)
+    meanings = dictionary_cache.lookup(db, settings.redis_url, lemma)
     return {
         "lemma": lemma.lower(),
         "meanings": [{"translation": m.translation, "source": m.source} for m in meanings],
