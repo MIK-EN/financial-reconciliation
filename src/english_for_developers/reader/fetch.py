@@ -122,8 +122,8 @@ def _resolve_within(host: str, timeout: float) -> list[str]:
     return outcome[0]
 
 
-def _checked_target(url: str, deadline: float) -> tuple[httpx.URL, str, str]:
-    """Validate the URL and return (url pinned to a verified IP, host header, sni host)."""
+def check_url_form(url: str) -> tuple[httpx.URL, str]:
+    """Validate the URL without the network and return (parsed URL, host)."""
     try:
         parsed = httpx.URL(url)
     except (httpx.InvalidURL, ValueError):
@@ -137,6 +137,12 @@ def _checked_target(url: str, deadline: float) -> tuple[httpx.URL, str, str]:
         raise FetchError("invalid_url")
     if parsed.port not in (None, 80, 443):
         raise FetchError("invalid_url")
+    return parsed, host
+
+
+def _checked_target(url: str, deadline: float) -> tuple[httpx.URL, str, str]:
+    """Validate the URL and return (url pinned to a verified IP, host header, sni host)."""
+    parsed, host = check_url_form(url)
     try:
         addresses = _resolve_within(host, deadline - _monotonic())
     except (OSError, UnicodeError):

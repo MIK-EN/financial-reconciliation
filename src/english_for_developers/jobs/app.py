@@ -69,6 +69,11 @@ def make_app(redis_url: str) -> Celery:
             "visibility_timeout": VISIBILITY_TIMEOUT,
             "socket_timeout": 5,
             "socket_connect_timeout": 2,
+            # A publication must not wait for a lost broker: one quick retry.
+            # The worker reconnects by broker_connection_max_retries instead.
+            "max_retries": 1,
+            "interval_start": 0,
+            "interval_step": 0.2,
         },
         broker_connection_retry_on_startup=True,
         broker_connection_max_retries=None,

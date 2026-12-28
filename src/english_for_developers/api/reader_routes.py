@@ -8,11 +8,12 @@ from fastapi import APIRouter, Depends, Header, Path, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy.orm import Session
 
+from english_for_developers.api.article_json import article_json, derive_title, paragraphs_json
 from english_for_developers.api.auth import current_user_id, mutation_user_id
 from english_for_developers.api.dependencies import get_db, get_now, get_settings
 from english_for_developers.api.errors import ApiError
 from english_for_developers.reader import dictionary_cache, fetch, words
-from english_for_developers.reader.text import TRUNCATE_BYTES, Token, tokenize
+from english_for_developers.reader.text import TRUNCATE_BYTES, tokenize
 from english_for_developers.settings import Settings
 from english_for_developers.storage.models import Document, UserWord
 
@@ -64,25 +65,6 @@ class ReviewRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     rating: Literal[1, 2, 3, 4]
     expected_review_count: int = Field(ge=0)
-
-
-def _token_json(token: Token) -> dict[str, str | None]:
-    result: dict[str, str | None] = {"t": token.t, "lemma": token.lemma}
-    if token.kind is not None:
-        result["kind"] = token.kind
-    return result
-
-
-def _paragraphs_json(paragraphs: list[list[Token]]) -> list[list[dict[str, str | None]]]:
-    return [[_token_json(token) for token in paragraph] for paragraph in paragraphs]
-
-
-def _derive_title(text: str) -> str:
-    for line in text.splitlines():
-        line = line.strip().lstrip("#").strip()
-        if line:
-            return line[:80].rstrip()
-    return ""
 
 
 def _document_json(document: Document) -> dict[str, object]:
@@ -150,15 +132,12 @@ def extract_text(body: ExtractRequest) -> dict[str, object]:
             raise ApiError(422, "empty_text", "Вставьте текст")
         text = body.text
     result = tokenize(text, max_bytes=TRUNCATE_BYTES)
-    return {
-        "title": body.title or page_title[:300] or _derive_title(result.text),
-        "source_url": source_url,
-        # Exactly the text that was tokenized: the client saves the article with it.
-        "text": result.text,
-        "text_sha256": result.text_sha256,
-        "truncated": result.truncated,
-        "paragraphs": _paragraphs_json(result.paragraphs),
-    }
+    return article_json(
+        result,
+        title=body.title or page_title[:300],
+        source_url=source_url,
+        truncated=result.truncated,
+    )
 
 
 @router.get("/dictionary/{lemma}")
@@ -204,7 +183,7 @@ def save_document(
         document = words.save_document(
             db,
             user_id,
-            title=body.title or _derive_title(result.text),
+            title=body.title or derive_title(result.text),
             text=result.text,
             source_url=body.source_url,
             word_count=word_count,
@@ -243,7 +222,7 @@ def get_document(
     except words.NotFound as exc:
         raise ApiError(404, "document_not_found", "Статья не найдена") from exc
     result = tokenize(document.text)
-    return {**_document_json(document), "paragraphs": _paragraphs_json(result.paragraphs)}
+    return {**_document_json(document), "paragraphs": paragraphs_json(result.paragraphs)}
 
 
 @router.patch("/documents/{document_id}")
