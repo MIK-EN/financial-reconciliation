@@ -12,7 +12,7 @@ from english_for_developers.api.article_json import article_json, derive_title, 
 from english_for_developers.api.auth import current_user_id, mutation_user_id
 from english_for_developers.api.dependencies import get_db, get_now, get_settings
 from english_for_developers.api.errors import ApiError
-from english_for_developers.reader import dictionary_cache, fetch, words
+from english_for_developers.reader import dictionary_cache, words
 from english_for_developers.reader.text import TRUNCATE_BYTES, tokenize
 from english_for_developers.settings import Settings
 from english_for_developers.storage.models import Document, UserWord
@@ -23,10 +23,11 @@ LEMMA_PATTERN = r"^[A-Za-z]+(?:['-][A-Za-z]+)*$"
 
 
 class ExtractRequest(BaseModel):
+    """Pasted or file text; a link goes through `/reader/imports`."""
+
     model_config = ConfigDict(extra="forbid")
-    kind: Literal["paste", "url"]
+    kind: Literal["paste"]
     text: str | None = None
-    url: str | None = Field(default=None, max_length=words.MAX_URL_LENGTH)
     title: str | None = Field(default=None, max_length=300)
 
 
@@ -116,28 +117,11 @@ def _word_json(
 
 @router.post("/extract")
 def extract_text(body: ExtractRequest) -> dict[str, object]:
-    """Tokenize pasted text or a page fetched by URL. Open to guests; no database access."""
-    source_url: str | None = None
-    if body.kind == "url":
-        if body.url is None or not body.url.strip():
-            raise ApiError(422, "empty_url", "Вставьте ссылку")
-        try:
-            page_title, text = fetch.import_from_url(body.url.strip())
-        except fetch.FetchError as exc:
-            raise ApiError(exc.status_code, exc.code, exc.message) from exc
-        source_url = body.url.strip()
-    else:
-        page_title = ""
-        if body.text is None or not body.text.strip():
-            raise ApiError(422, "empty_text", "Вставьте текст")
-        text = body.text
-    result = tokenize(text, max_bytes=TRUNCATE_BYTES)
-    return article_json(
-        result,
-        title=body.title or page_title[:300],
-        source_url=source_url,
-        truncated=result.truncated,
-    )
+    """Tokenize pasted text. Open to guests; no database access."""
+    if body.text is None or not body.text.strip():
+        raise ApiError(422, "empty_text", "Вставьте текст")
+    result = tokenize(body.text, max_bytes=TRUNCATE_BYTES)
+    return article_json(result, title=body.title or "", source_url=None, truncated=result.truncated)
 
 
 @router.get("/dictionary/{lemma}")

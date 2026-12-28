@@ -10,7 +10,7 @@ from sqlalchemy import Engine, func, select
 from sqlalchemy.orm import Session
 
 from english_for_developers.api.dependencies import get_now
-from english_for_developers.reader import fetch, words
+from english_for_developers.reader import words
 from english_for_developers.reader.text import TRUNCATE_BYTES
 from english_for_developers.storage.models import (
     DictionaryEntry,
@@ -461,99 +461,8 @@ def test_list_returns_latest_occurrence_per_word(client, auth) -> None:
 # --- T9: import by URL (DNS and network are mocked) ---
 
 
-def _mock_site(monkeypatch, handler, ip="93.184.216.34"):
-    import httpx
-
-    monkeypatch.setattr(fetch, "_resolve", lambda host: [ip])
-    monkeypatch.setattr(fetch, "_transport", lambda: httpx.MockTransport(handler))
-
-
-def _page(request):
-    import httpx
-
-    return httpx.Response(200, headers={"Content-Type": "text/html"}, content=_URL_PAGE)
-
-
-_URL_PAGE = (
-    "<html><head><title>Deploy guide | Blog</title></head><body><article><h1>Deploy guide</h1>"
-    + "".join(
-        f"<p>Paragraph {i}: we deploy the branch daily and check the logs after every release "
-        "so that the team can fix problems quickly.</p>"
-        for i in range(8)
-    )
-    + "</article></body></html>"
-).encode()
-
-
-def test_extract_url_returns_tokens_like_paste(client, monkeypatch) -> None:
-    _mock_site(monkeypatch, _page)
+def test_extract_no_longer_downloads_links(client) -> None:
     response = client.post(
         f"{BASE}/extract", json={"kind": "url", "url": "https://example.com/post"}
     )
-    assert response.status_code == 200, response.text
-    body = response.json()
-    assert body["source_url"] == "https://example.com/post"
-    assert "Deploy guide" in body["title"]
-    pasted = client.post(
-        f"{BASE}/extract", json={"kind": "paste", "text": "we deploy the branch daily"}
-    ).json()
-    deploy = [t for p in body["paragraphs"] for t in p if t["t"] == "deploy"]
-    assert deploy and deploy[0] == {"t": "deploy", "lemma": "deploy"}
-    assert pasted["paragraphs"][0][0].keys() == deploy[0].keys()
-
-
-def test_extract_url_title_from_request_wins(client, monkeypatch) -> None:
-    _mock_site(monkeypatch, _page)
-    response = client.post(
-        f"{BASE}/extract",
-        json={"kind": "url", "url": "https://example.com/post", "title": "My title"},
-    )
-    assert response.json()["title"] == "My title"
-
-
-def test_extract_url_without_url_is_422(client) -> None:
-    response = client.post(f"{BASE}/extract", json={"kind": "url"})
     assert response.status_code == 422
-    assert response.json()["code"] == "empty_url"
-
-
-def test_extract_url_private_address_is_422_without_ip_in_message(client, monkeypatch) -> None:
-    _mock_site(monkeypatch, _page, ip="10.1.2.3")
-    response = client.post(f"{BASE}/extract", json={"kind": "url", "url": "http://example.com/"})
-    assert response.status_code == 422
-    assert response.json()["code"] == "invalid_url"
-    assert "10.1.2.3" not in response.text
-
-
-def test_extract_url_third_parallel_import_is_503(client, monkeypatch) -> None:
-    _mock_site(monkeypatch, _page)
-    assert fetch._SLOTS.acquire(blocking=False)
-    assert fetch._SLOTS.acquire(blocking=False)
-    try:
-        response = client.post(
-            f"{BASE}/extract", json={"kind": "url", "url": "https://example.com/post"}
-        )
-    finally:
-        fetch._SLOTS.release()
-        fetch._SLOTS.release()
-    assert response.status_code == 503
-    assert response.json()["code"] == "import_busy"
-    assert response.json()["message"] == "Попробуйте через минуту или вставьте текст"
-
-
-def test_extract_url_does_not_open_a_database_session(client, monkeypatch) -> None:
-    from english_for_developers.api.dependencies import get_db
-
-    def forbidden():
-        raise AssertionError("url import must not use the database")
-        yield
-
-    client.app.dependency_overrides[get_db] = forbidden
-    _mock_site(monkeypatch, _page)
-    try:
-        response = client.post(
-            f"{BASE}/extract", json={"kind": "url", "url": "https://example.com/post"}
-        )
-    finally:
-        del client.app.dependency_overrides[get_db]
-    assert response.status_code == 200

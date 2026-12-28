@@ -1,6 +1,6 @@
 # Спека: Redis и фоновый импорт статей на Celery
 
-Статус: в работе с 2026-12-25. T0 ✅ (замеры в `research.md`; по ним в T4 добавлен предел: `<` и `=` не больше 100 000 на страницу). Исследование — `research.md`.
+Статус: в работе с 2026-12-25. ✅ в таблице порций значит «код и тесты в ветке `feat/redis-import-t<N>`»; в `main` слито только то, у чего указан PR. T0 ✅ (замеры в `research.md`; по ним в T4 добавлен предел: `<` и `=` не больше 100 000 на страницу). Исследование — `research.md`.
 
 ## Цель
 
@@ -93,7 +93,7 @@ Cache-aside: Redis → при промахе PostgreSQL → запись в Redi
 | T4 ✅ | Celery: приложение, хранилище задач, задача, сервис `worker` | `jobs/{app,store,import_article}.py`, compose, тесты | 300 |
 | T5 ✅ | API импорта и лимиты nginx | `api/import_routes.py`, `app.py`, `nginx.conf`, тесты | 280 |
 | T6 ✅ | Фронт: опрос статуса, e2e с настоящим worker | `reader/import-job.ts`, `ImportZone.tsx`, `playwright.config.ts`, e2e | 300 |
-| T7 | Убрать синхронный `kind=url`, проверка импорта в stack smoke, документы | `reader_routes.py`, `stack-smoke.sh`, `docs/` | 150 |
+| T7 ✅ | Убрать синхронный `kind=url`, проверка импорта в stack smoke, документы | `reader_routes.py`, `stack-smoke.sh`, `docs/` | 150 |
 
 Порядок строгий; параллельно можно только T2 и T3.
 
