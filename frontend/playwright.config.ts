@@ -20,6 +20,12 @@ const DATABASE =
   // E2E replaces Telegram itself; a real client id from .env must not leak in.
   "unset TELEGRAM_CLIENT_ID; ";
 
+// The real Celery worker; only the download is replaced: the SSRF protection
+// refuses any page a test could serve locally.
+const WORKER =
+  "uv run --locked celery -A tests.integration.celery_worker_app worker --concurrency=1 " +
+  "--queues=imports --loglevel=WARNING & ";
+
 const backend = (port: string, origin: string) =>
   `export EXPECTED_ORIGIN="${origin}"; ` +
   "exec uv run --locked uvicorn english_for_developers.app:create_app --factory " +
@@ -69,6 +75,7 @@ export default defineConfig({
       command:
         DATABASE +
         "export EMAIL_AUTH_ENABLED=false; " +
+        WORKER +
         backend(BACKEND, `http://127.0.0.1:${FRONTEND}`),
       cwd: "..",
       url: `http://127.0.0.1:${BACKEND}/openapi.json`,

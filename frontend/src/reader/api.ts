@@ -68,8 +68,11 @@ async function readBody(response: Response, tolerateBroken: boolean): Promise<un
   }
 }
 
-/** Guests may import: the endpoint needs no session. `signal` cancels a slow page fetch. */
-export async function extractText(input: ExtractInput, signal?: AbortSignal): Promise<Extracted> {
+/** Pasted or read from a file. Guests may import: the endpoint needs no session. */
+export async function extractText(
+  input: Extract<ExtractInput, { kind: "paste" }>,
+  signal?: AbortSignal,
+): Promise<Extracted> {
   const response = await fetch("/api/v1/reader/extract", {
     method: "POST",
     credentials: "same-origin",
@@ -94,6 +97,10 @@ const IMPORT_ERRORS: Record<string, string> = {
   fetch_failed: "Не удалось открыть страницу.",
   fetch_timeout: "Страница отвечает слишком долго.",
   import_busy: "Сейчас много импортов. Попробуйте через минуту или вставьте текст.",
+  import_unavailable: "Импорт по ссылке временно недоступен. Вставьте текст.",
+  import_failed: "Не удалось открыть страницу. Попробуйте ещё раз или вставьте текст.",
+  import_not_found: "Импорт потерялся. Попробуйте ещё раз.",
+  import_timeout: "Страница открывается слишком долго. Попробуйте позже или вставьте текст.",
   request_too_large: "Текст слишком большой: больше 256 КБ. Вставьте его часть.",
 };
 
