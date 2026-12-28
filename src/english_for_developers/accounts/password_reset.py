@@ -11,8 +11,7 @@ from sqlalchemy.orm import Session
 
 from english_for_developers.accounts.email_address import normalize_email
 from english_for_developers.accounts.keyed_hash import keyed_hash
-from english_for_developers.accounts.login_limits import SCOPE as LOGIN_SCOPE
-from english_for_developers.accounts.login_limits import login_key
+from english_for_developers.accounts.login_limits import clear_attempts, login_key
 from english_for_developers.accounts.mail_limits import (
     MAIL_IP_LIMIT,
     MAIL_IP_WINDOW,
@@ -22,7 +21,7 @@ from english_for_developers.accounts.mail_limits import (
 )
 from english_for_developers.accounts.passwords import hash_password
 from english_for_developers.accounts.security_events import add_event, name_hash
-from english_for_developers.accounts.throttle import consume, reset
+from english_for_developers.accounts.throttle import consume
 from english_for_developers.api.errors import ApiError
 from english_for_developers.email_settings import EmailSettings
 from english_for_developers.mail.outbox import cancel, encrypt_secret, enqueue
@@ -117,7 +116,9 @@ def forgot(db: Session, settings: EmailSettings, *, email: str, client_host: str
             replacement.rollback()
 
 
-def reset_password(db: Session, settings: EmailSettings, *, token: str, password: str) -> None:
+def reset_password(
+    db: Session, settings: EmailSettings, *, token: str, password: str, redis_url: str
+) -> None:
     """Spend the link: new password, every session ended, the owner told by letter."""
     token_hash = _token_hash(token)
     with db.begin():
@@ -134,6 +135,8 @@ def reset_password(db: Session, settings: EmailSettings, *, token: str, password
     password_hash = hash_password(password)
     for _ in range(LOCK_ATTEMPTS):
         if _apply(db, settings, user_id, token_hash, password_hash):
+            if settings.auth_pepper:  # The new password is committed.
+                clear_attempts(redis_url, login_key(settings.auth_pepper, user_id, ""))
             return
     raise ApiError(503, "busy", "The service is busy, try again")
 
@@ -190,8 +193,6 @@ def _apply(
         for row in sessions:
             row.revoked_at = now
         cancel(db, link.id)
-        if settings.auth_pepper:
-            reset(db, LOGIN_SCOPE, login_key(settings.auth_pepper, user.id, ""))
         db.flush()
         # With no capacity left the password still changes; only the notice is lost.
         if settings.outbox_key:

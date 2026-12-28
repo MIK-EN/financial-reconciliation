@@ -160,6 +160,7 @@ def log_in(
         now,
         settings.session_ttl_days,
         pepper=mail.auth_pepper,
+        redis_url=settings.redis_url,
     )
     options = session_cookie_options(settings)
     options["key"] = settings.auth_cookie_name

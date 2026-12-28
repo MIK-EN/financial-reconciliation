@@ -459,7 +459,8 @@ export function App() {
       }
     } catch (caught) {
       setAccountError(
-        caught instanceof ApiRequestError && caught.status === 429
+        caught instanceof ApiRequestError &&
+          (caught.status === 429 || caught.body?.code === "login_unavailable")
           ? authErrorMessage(caught)
           : errorMessage(caught),
       );
