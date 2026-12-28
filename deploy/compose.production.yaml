@@ -102,6 +102,42 @@ services:
       timeout: 5s
       retries: 10
 
+  # Downloads and parses pages for the reader, one at a time: running out of
+  # memory kills this container's process, not the API.
+  worker:
+    image: ${BACKEND_IMAGE:-english-for-developers-backend:local}
+    command:
+      - celery
+      - -A
+      - english_for_developers.jobs.app
+      - worker
+      - --concurrency=1
+      - --pool=prefork
+      - --queues=imports
+      - --loglevel=INFO
+      - --without-gossip
+      - --without-mingle
+      - --without-heartbeat
+    restart: unless-stopped
+    stop_grace_period: 40s
+    mem_limit: 350m
+    # No swap on top: a heavy page is killed instead of slowing the whole server.
+    memswap_limit: 350m
+    depends_on:
+      redis:
+        condition: service_healthy
+    environment:
+      REDIS_URL: "redis://:${REDIS_PASSWORD}@redis:6379/0"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import os, sys, time; sys.exit(time.time() - os.path.getmtime('/tmp/worker.heartbeat') > 60)"
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
   # Sends the queued letters. One letter can take 45 s, hence the grace period.
   mailer:
     # The backend's image: built once by the "backend" service.
