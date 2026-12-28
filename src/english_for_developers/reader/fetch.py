@@ -18,8 +18,12 @@ from urllib.parse import urljoin
 import httpx
 import trafilatura
 from trafilatura.meta import reset_caches
+from trafilatura.utils import decode_file, handle_compressed_file
 
 MAX_BODY_BYTES = 2 * 1024 * 1024
+# Parsing memory and time grow with the number of tags and attributes, not only
+# with the size: 2 MB of tiny tags took 430 MB and 110 s.
+MAX_MARKUP = 100_000
 MAX_REDIRECTS = 3
 REQUEST_TIMEOUT = 10.0
 TOTAL_DEADLINE = 15.0
@@ -213,6 +217,14 @@ def _request(
 
 def extract_article(body: bytes) -> tuple[str, str]:
     """Return (title, main text) with paragraphs separated by blank lines."""
+    # trafilatura unpacks a compressed body by its first bytes, whatever the
+    # headers say, and the limits below must not be counted on packed bytes.
+    if handle_compressed_file(body) != body:
+        raise FetchError("not_html")
+    # Counted after decoding: in EBCDIC "<" is not the byte 0x3C.
+    decoded = decode_file(body)
+    if decoded.count("<") > MAX_MARKUP or decoded.count("=") > MAX_MARKUP:
+        raise FetchError("too_large")
     try:
         text = trafilatura.extract(body, include_comments=False, include_tables=False)
         metadata = trafilatura.extract_metadata(body)
