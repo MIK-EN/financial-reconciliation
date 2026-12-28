@@ -105,7 +105,7 @@ uv run --locked python -m english_for_developers.cli dictionary validate content
 uv run --locked python -m english_for_developers.cli dictionary import content/dictionary
 ```
 
-Импорт той же версии и SHA-256 безопасен; изменить опубликованную версию нельзя (словарь `content/dictionary` — исключение: он заменяется целиком при смене содержимого). Новая версия и порог применяются только к новым прохождениям. Интеграционные тесты используют только `TEST_DATABASE_URL`, требующий имя БД с суффиксом `_test`:
+Импорт той же версии и SHA-256 безопасен; изменить опубликованную версию нельзя (словарь `content/dictionary` — исключение: он заменяется целиком при смене содержимого). Новая версия и порог применяются только к новым прохождениям. Интеграционные тесты используют только `TEST_DATABASE_URL`, требующий имя БД с суффиксом `_test`, и `TEST_REDIS_URL` (база Redis не 0, очищается перед каждым тестом; `docker compose up -d redis`):
 
 ```bash
 export DATABASE_URL="$TEST_DATABASE_URL"
@@ -128,7 +128,7 @@ Pytest очищает тестовую БД, поэтому после него 
 
 Production-подобный стек собирается из `Dockerfile` и `deploy/compose.production.yaml` и публикует прокси только на `127.0.0.1`, поэтому локально TLS нет. Публичное размещение на одном VPS с Caddy и Let's Encrypt описано в [runbook, «Публичное размещение на VPS»](docs/runbook.md#публичное-размещение-на-vps) и выполнено на тестовом сервере по временному HTTPS-адресу; итоговый домен пока не подключён. Cookie `__Host-` требуют HTTPS, поэтому реальная браузерная сессия появится вместе с TLS, а проверки через curl на localhost работают.
 
-Создайте отдельный git-ignored env-файл из production-блока `.env.example` (пример имени — `.env.production`) и задайте `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` и `EXPECTED_ORIGIN`. Пароль попадает в `DATABASE_URL`, поэтому используйте hex-символы. Необязательный `HTTP_PORT` по умолчанию `8080`. Проверка конфигурации:
+Создайте отдельный git-ignored env-файл из production-блока `.env.example` (пример имени — `.env.production`) и задайте `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `REDIS_PASSWORD` и `EXPECTED_ORIGIN`. Пароль попадает в `DATABASE_URL`, поэтому используйте hex-символы. Необязательный `HTTP_PORT` по умолчанию `8080`. Проверка конфигурации:
 
 ```bash
 docker compose --env-file .env.production -f deploy/compose.production.yaml config -q

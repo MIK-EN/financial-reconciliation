@@ -11,7 +11,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 # Exported variables beat --env-file in compose: never let the caller's shell
 # redirect the smoke to its own images or port.
 unset BACKEND_IMAGE PROXY_IMAGE HTTP_PORT POSTGRES_DB POSTGRES_USER POSTGRES_PASSWORD EXPECTED_ORIGIN
-unset EMAIL_AUTH_ENABLED SMTP_HOST SMTP_PORT SMTP_TLS SMTP_USER SMTP_PASSWORD
+unset REDIS_PASSWORD EMAIL_AUTH_ENABLED SMTP_HOST SMTP_PORT SMTP_TLS SMTP_USER SMTP_PASSWORD
 unset MAIL_FROM MAIL_DAILY_CAP PUBLIC_BASE_URL AUTH_PEPPER OUTBOX_KEY
 
 PROJECT="efd-smoke-$$"
@@ -30,6 +30,7 @@ print(s.getsockname()[1])')
   echo "POSTGRES_DB=smoke"
   echo "POSTGRES_USER=smoke"
   echo "POSTGRES_PASSWORD=$(python3 -c 'import secrets; print(secrets.token_hex(16))')"
+  echo "REDIS_PASSWORD=$(python3 -c 'import secrets; print(secrets.token_hex(16))')"
   echo "EXPECTED_ORIGIN=http://127.0.0.1:$HTTP_PORT"
   echo "HTTP_PORT=$HTTP_PORT"
   echo "BACKEND_IMAGE=efd-smoke-backend:$$"
@@ -84,6 +85,13 @@ dc run --rm import-content
 dc up -d --wait
 
 expect_status /nginx-health 200
+
+dc exec -T backend python - <<'PY' || fail "backend cannot reach redis"
+from english_for_developers.redis_client import redis_client
+from english_for_developers.settings import Settings
+
+assert redis_client(Settings.from_env().redis_url).ping()
+PY
 
 # Same checks as the post-deploy smoke: "/" and /api/v1/health.
 SMOKE_ATTEMPTS=1 bash scripts/smoke.sh "$BASE" || fail "post-deploy smoke checks failed"
