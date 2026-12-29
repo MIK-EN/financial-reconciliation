@@ -1,0 +1,117 @@
+/* The animation of the home page: every part is always laid out, so the height never changes. */
+.how {
+  padding: 0 0 96px;
+}
+
+.how-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.how-scene {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 240px;
+  gap: 24px;
+  align-items: end;
+  margin-top: 16px;
+  pointer-events: none;
+  user-select: none;
+}
+
+.how-reading {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.how-import {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+/* Two classes: the text-wrap of .body-6 comes later and would break the address into two lines. */
+.how .how-link {
+  flex: 1 1 200px;
+  width: auto;
+  min-width: 0;
+  padding-top: 11px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.how-article {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 24px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--bg);
+}
+
+.how-article-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.how-popup {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-start;
+  width: 100%;
+  max-width: 360px;
+  padding: 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  box-shadow: 0 8px 24px var(--shadow-soft);
+}
+
+/* The button and «Сохранено» share one cell. */
+.how-save {
+  display: grid;
+  align-items: center;
+}
+
+.how-save > * {
+  grid-area: 1 / 1;
+  justify-self: start;
+}
+
+.how-saved {
+  color: var(--success-ink);
+}
+
+.how .account-stats {
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0;
+}
+
+.how-part {
+  animation: how-in 300ms var(--ease);
+}
+
+.how-part.is-off {
+  visibility: hidden;
+  animation: none;
+}
+
+@keyframes how-in {
+  from { opacity: 0; }
+}
+
+@media (max-width: 720px) {
+  .how { padding-bottom: 64px; }
+  /* Two classes: `.card-muted` of the shared styles has its own padding. */
+  .how .how-scene { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
+  .how-article { padding: 16px; }
+}
