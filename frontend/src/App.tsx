@@ -11,12 +11,12 @@ import {
 } from "./api";
 import { AccountDashboard } from "./components/AccountDashboard";
 import { FlowShell, LoadingScreen } from "./components/FlowShell";
-import { Landing } from "./components/Landing";
 import type { TelegramOption } from "./components/AccountForm";
 import { AccountPanel } from "./auth/AccountPanel";
 import { useEmailAuth } from "./auth/useEmailAuth";
 import { authErrorMessage } from "./auth/errors";
 import { forgetSentAddress } from "./auth/sentAddress";
+import { Landing } from "./landing/Landing";
 import type { Extracted } from "./reader/api";
 import { ContinueLine } from "./reader/ContinueLine";
 import { DueLine } from "./reader/DueLine";

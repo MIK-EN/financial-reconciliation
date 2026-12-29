@@ -1,12 +1,8 @@
-/** Short built-in technical text for «Попробовать на примере». */
-export const SAMPLE_TEXT = `Retry failed requests
+/** Short built-in text for «Попробовать на примере». */
+export const SAMPLE_TEXT = `A walk before work
 
-If a request fails, the client waits before it tries again. By default it retries up to three times.
+Many people start the day by looking at their phone. A short walk can be a better choice. It gives you fresh air and some quiet time before the first meeting.
 
-Call \`client.retry()\` to change this behavior:
+You do not need a park or special shoes. Ten minutes around your street is enough. Look at the trees, notice the weather and let your mind wander.
 
-\`\`\`
-client.retry(max_attempts=5, backoff=2.0)
-\`\`\`
-
-Repeated requests may cause duplicate operations, so enable retries only when the server can safely handle them. If you omit the optional timeout parameter, the client waits until the connection closes.`;
+If mornings are busy, try it after lunch. The habit matters more than the hour.`;

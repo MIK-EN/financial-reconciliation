@@ -157,7 +157,7 @@ test("keyboard and 375px layout, links and browser back remain usable", async ({
 }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto("/");
-  await page.getByRole("link", { name: "Открыть тренажёр →" }).click();
+  await page.getByRole("navigation", { name: "Основная навигация" }).getByRole("link", { name: "Тренажёр" }).click();
   await expect(page).toHaveURL(/\/trainer$/);
   const heading = page.getByRole("heading", { level: 1 });
   await expect(heading).toBeFocused();
@@ -180,7 +180,7 @@ test("keyboard and 375px layout, links and browser back remain usable", async ({
   await page.goBack();
   await expect(page).toHaveURL("/");
   await expect(page.getByRole("heading", { level: 1 })).toContainText(
-    "Читайте документацию на английском",
+    "Английские статьи — в ваш банк знаний",
   );
 });
 
