@@ -3,6 +3,7 @@ import { type ReactNode, useEffect } from "react";
 import type { Extracted } from "../reader/api";
 import { Header } from "./Header";
 import { Hero } from "./Hero";
+import { HowItWorks } from "./HowItWorks";
 import { Showcase } from "./Showcase";
 import "./landing.css";
 
@@ -52,7 +53,7 @@ export function Landing({
 
       <main id="main" tabIndex={-1}>
         <Hero error={error} onImported={onImported} dueLine={dueLine} />
-        {/* «Как это работает» goes here, between the first screen and the example. */}
+        <HowItWorks />
         <Showcase />
       </main>
 

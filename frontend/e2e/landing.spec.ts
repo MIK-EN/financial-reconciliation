@@ -21,7 +21,7 @@ async function importPastedText(page: Page, text: string) {
   await expect(page.locator("[lang='en'].reader-body")).toContainText(text);
 }
 
-test("the home page is the header, the first screen with the form, the example and the footer", async ({ page }) => {
+test("the home page is the header, the first screen with the form, the animation, the example and the footer", async ({ page }) => {
   await page.goto("/");
 
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(HEADING);
@@ -30,6 +30,7 @@ test("the home page is the header, the first screen with the form, the example a
   await expect(page.getByRole("form", { name: "Импорт текста" })).toBeVisible();
   await expect(page.getByRole("heading")).toHaveText([
     HEADING,
+    "Как это работает",
     "Ваш прогресс Пример",
     "Активность",
     "Мои слова",
