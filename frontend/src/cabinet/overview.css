@@ -1,6 +1,6 @@
 .account-stats {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
   margin: 16px 0;
 }
@@ -91,4 +91,36 @@ button.account-day {
   .account-heatmap {
     grid-template-rows: repeat(7, 16px);
   }
+}
+.cabinet-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+  justify-content: space-between;
+}
+.cabinet-newcomer {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 16px 0;
+}
+
+/* The trainer button keeps its own width. */
+[aria-labelledby="cabinet-trainer"] > .btn {
+  align-self: flex-start;
+  justify-self: start;
+}
+
+/* The folded full list: a display rule of its own would win over the attribute. */
+.cabinet-full[hidden],
+.cabinet-rows[hidden] {
+  display: none;
+}
+
+.cabinet-full {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }

@@ -229,6 +229,9 @@ def test_word_save_edit_filter_and_lemmas(client, auth) -> None:
     ).json()
     assert again["id"] == first["id"]
     assert again["translation"] == "выкатить"
+    # The cabinet shows the latest saved words: a resave does not make a word new again.
+    assert again["created_at"] == first["created_at"]
+    assert datetime.fromisoformat(first["created_at"]) == NOW
     client.put(
         f"{BASE}/words/text",
         headers=auth,

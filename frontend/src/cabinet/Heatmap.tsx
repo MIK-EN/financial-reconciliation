@@ -11,8 +11,11 @@ const dateLabel = (date: string) =>
     timeZone: "UTC",
   }).format(new Date(`${date}T00:00:00Z`));
 
-/** The activity card: days come in through props, nothing is requested. */
-export function Heatmap({ days }: { days: AccountStats["days"] }) {
+/**
+ * The activity card: days come in through props, nothing is requested.
+ * `interactive={false}` is a picture of it: no focusable cells and no line about the chosen day.
+ */
+export function Heatmap({ days, interactive = true }: { days: AccountStats["days"]; interactive?: boolean }) {
   const [tooltip, setTooltip] = useState<string | null>(null);
   /** Empty cells before the first day, so that the rows are weekdays from Monday. */
   const padding = (new Date(`${days[0]?.date}T00:00:00Z`).getUTCDay() + 6) % 7;
@@ -34,11 +37,13 @@ export function Heatmap({ days }: { days: AccountStats["days"] }) {
         ))}
         {days.map((day, i) => {
           const label = `${dateLabel(day.date)}: ${day.count} действий`;
+          const className = `account-day intensity-${Math.min(day.count, 4)} ${i < days.length - 84 ? "account-older" : ""}`;
+          if (!interactive) return <i key={day.date} className={className} aria-hidden="true" />;
           return (
             <button
               key={day.date}
               type="button"
-              className={`account-day intensity-${Math.min(day.count, 4)} ${i < days.length - 84 ? "account-older" : ""}`}
+              className={className}
               title={label}
               aria-label={label}
               onFocus={() => setTooltip(label)}
@@ -48,9 +53,11 @@ export function Heatmap({ days }: { days: AccountStats["days"] }) {
           );
         })}
       </div>
-      <p className="account-tooltip" aria-live="polite">
-        {tooltip ?? "Выберите день, чтобы увидеть число действий."}
-      </p>
+      {interactive && (
+        <p className="account-tooltip" aria-live="polite">
+          {tooltip ?? "Выберите день, чтобы увидеть число действий."}
+        </p>
+      )}
       <div className="account-legend">
         <span>Меньше</span>
         {[0, 1, 2, 3, 4].map((n) => (

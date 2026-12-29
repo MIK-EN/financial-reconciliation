@@ -5,10 +5,9 @@ import { ApiRequestError } from "../api";
 import type { AccountContext } from "../types";
 import { FlowShell } from "./FlowShell";
 import { Vocabulary } from "../vocabulary/Vocabulary";
-import { CabinetBank } from "../reader/Cabinet";
 import { Textbook } from "../textbook/Textbook";
-import { Counters } from "../cabinet/Counters";
-import { Heatmap } from "../cabinet/Heatmap";
+import { CabinetOverview } from "../cabinet/CabinetOverview";
+import { TrainerSummary } from "../cabinet/TrainerSummary";
 import "./account.css";
 
 export function AccountDashboard({
@@ -98,48 +97,23 @@ export function AccountDashboard({
             onExpired={onExpired}
           />
         )}
-        <CabinetBank
+        <CabinetOverview
           csrfToken={account.csrf_token}
+          stats={stats}
+          statsFailed={failed}
+          onStatsRetry={() => setAttempt(attempt + 1)}
           onHome={onHome}
           onReview={onReview}
           onOpenArticle={onOpenArticle}
           onExpired={onExpired}
         />
+        <TrainerSummary stats={stats} />
         <h2 className="heading-6 cabinet-presets">Готовые наборы слов</h2>
         </>}
         {view !== "textbook" && <Vocabulary userId={account.user_id} view={view} navigate={navigate} />}
         {(view === null || view === "textbook") && (
           <Textbook view={view} navigate={navigate} csrfToken={account.csrf_token} />
         )}
-        {view === null && <>
-        {failed ? (
-          <div role="alert">
-            <p>Не удалось загрузить статистику.</p>
-            <button
-              className="btn btn-secondary"
-              onClick={() => setAttempt(attempt + 1)}
-            >
-              Повторить
-            </button>
-          </div>
-        ) : stats === null ? (
-          <p role="status">Загружаем статистику…</p>
-        ) : (
-          <>
-            <Counters
-              items={[
-                { title: "Тренажёр", value: stats.trainer_solved, note: `решено · ${stats.trainer_correct} правильно` },
-                { title: "Активных дней", value: stats.active_days, note: "за всё время" },
-                { title: "Текущая серия", value: stats.current_streak, note: "дней подряд" },
-              ]}
-            />
-            <Heatmap days={stats.days} />
-            <a className="btn btn-primary" href="/trainer">
-              Открыть тренажёр →
-            </a>
-          </>
-        )}
-        </>}
       </div>
     </FlowShell>
   );

@@ -189,6 +189,7 @@ export interface BankWord {
   repetitions: number;
   review_count: number;
   due_at: string;
+  created_at: string;
   /** What each rating would schedule, from the server's `schedule()`. */
   next_intervals: Record<1 | 2 | 3 | 4, { days: number } | { minutes: number }>;
   sentence: string | null;
@@ -226,6 +227,8 @@ function parseWord(value: unknown): BankWord {
     repetitions: data.repetitions,
     review_count: data.review_count,
     due_at: data.due_at,
+    // Missing only from a server rolled back under an open page: the word then sorts last.
+    created_at: typeof data.created_at === "string" ? data.created_at : "",
     next_intervals: {
       1: parseInterval(intervals["1"]),
       2: parseInterval(intervals["2"]),

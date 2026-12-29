@@ -44,6 +44,7 @@ const wordJson = (word: MockWord) => ({
   interval_days: 0,
   repetitions: word.repetitions ?? 0,
   review_count: word.reviewCount ?? 0,
+  created_at: "2026-12-10T10:00:00Z",
   due_at: word.dueAt ?? new Date().toISOString(),
   next_intervals: word.intervals ?? { 1: { minutes: 1 }, 2: { days: 1 }, 3: { days: 3 }, 4: { days: 6 } },
   sentence: word.sentence ?? `We ${word.lemma} it.`,
