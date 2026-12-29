@@ -143,7 +143,10 @@ class ActivityEvent(Base):
     __table_args__ = (
         UniqueConstraint("user_id", "kind", "source_id"),
         Index("ix_activity_events_user_time", "user_id", "created_at"),
-        CheckConstraint("kind IN ('login', 'onboarding', 'trainer')", name="kind_valid"),
+        CheckConstraint(
+            "kind IN ('login', 'onboarding', 'trainer', 'word_saved', 'word_reviewed')",
+            name="kind_valid",
+        ),
         CheckConstraint(
             "(kind = 'trainer' AND content_version IS NOT NULL AND exercise_id IS NOT NULL "
             "AND option_id IS NOT NULL AND correct IS NOT NULL) OR "

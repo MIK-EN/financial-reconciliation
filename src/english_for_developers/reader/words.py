@@ -9,13 +9,14 @@ from __future__ import annotations
 import hashlib
 from datetime import datetime
 from decimal import Decimal
-from uuid import UUID, uuid4
+from uuid import UUID, uuid4, uuid5
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session, defer
 
+from english_for_developers.accounts.activity import record_event
 from english_for_developers.reader.sm2 import Card, Rating, schedule
 from english_for_developers.storage.models import Document, User, UserWord, WordOccurrence
 
@@ -163,6 +164,7 @@ def save_word(
         .where(UserWord.user_id == user_id, UserWord.lemma == lemma)
         .execution_options(populate_existing=True)
     ).one()
+    record_event(db, user_id, "word_saved", word.id, now)
     sentence = sentence.strip()
     if sentence and not _has_occurrence(db, word.id, document_id):
         db.add(
@@ -258,6 +260,9 @@ def review_word(
     now: datetime,
 ) -> UserWord:
     """Оценка под блокировкой строки; устаревший `review_count` — `StaleReview`."""
+    # Пользователь, потом слово — как в `save_word`: событие активности ссылается на
+    # `users`, и обратный порядок даёт deadlock.
+    _lock_user(db, user_id)
     word = _owned_word(db, user_id, word_id, lock=True)
     if word.review_count != expected_review_count:
         raise StaleReview
@@ -267,6 +272,8 @@ def review_word(
         card.interval_days,
         card.repetitions,
     )
+    attempt = uuid5(word.id, str(word.review_count))
+    record_event(db, user_id, "word_reviewed", attempt, now)
     word.due_at = due
     word.review_count += 1
     word.updated_at = now
