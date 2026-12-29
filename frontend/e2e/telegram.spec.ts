@@ -13,22 +13,6 @@ const FAKE_LIBRARY = `
   } } };
 `;
 
-async function completeSimplifiedRoute(page: Page) {
-  await page.goto("/");
-  await page
-    .getByRole("button", { name: "Подобрать сложность" })
-    .first()
-    .click();
-  for (const word of ["file", "create", "new"]) {
-    await page.getByRole("button", { name: word, exact: true }).first().click();
-  }
-  await page.getByRole("button", { name: "Продолжить" }).click();
-  await page.getByRole("button", { name: "Все слова знакомы" }).click();
-  await expect(
-    page.getByRole("heading", { name: "Рекомендуем начать с: Основы" }),
-  ).toBeVisible();
-}
-
 async function enableTelegram(
   page: Page,
 ): Promise<{ nonceRequests: () => number }> {
@@ -45,129 +29,53 @@ async function enableTelegram(
   return { nonceRequests: () => nonces };
 }
 
-test("Telegram option is hidden when the server has no Telegram client id", async ({
-  page,
-}) => {
-  await completeSimplifiedRoute(page);
-  const nonce = page.waitForResponse((response) =>
-    response.url().endsWith("/auth/telegram/nonce"),
-  );
-  await page.getByRole("button", { name: "Сохранить результат" }).click();
-
-  expect((await nonce).status()).toBe(404);
-  await expect(page.getByLabel("Логин")).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Сохранить через Telegram" }),
-  ).toHaveCount(0);
-});
-
-test("saving the result through Telegram sends the token, nonce and run", async ({
-  page,
-}) => {
+test("first Telegram login sends the token, nonce and no run, and opens the account", async ({ page }) => {
   await enableTelegram(page);
-  let signInBody: { id_token: string; run_id: string | null } | null = null;
-  await page.route("**/api/v1/auth/telegram", async (route) => {
-    signInBody = route.request().postDataJSON();
-    await route.fulfill({
-      status: 201,
-      json: {
-        user_id: "00000000-0000-4000-8000-000000000001",
-        username: null,
-        csrf_token: "e2e-auth-csrf",
-        current_run_id: signInBody?.run_id ?? null,
-        expires_at: "2030-01-01T00:00:00Z",
-      },
-    });
+  let signedIn = false;
+  const account = {
+    user_id: "00000000-0000-4000-8000-000000000001",
+    username: null,
+    csrf_token: "e2e-auth-csrf",
+    expires_at: "2030-01-01T00:00:00Z",
+  };
+  await page.route("**/api/v1/context", async (route) => {
+    const response = await route.fetch();
+    const context = await response.json();
+    await route.fulfill({ json: { ...context, account: signedIn ? account : null } });
   });
-  await page.route("**/api/v1/account/stats", (route) =>
-    route.fulfill({
-      json: {
-        timezone: "UTC",
-        selected_level: "foundations",
-        trainer_solved: 0,
-        trainer_correct: 0,
-        active_days: 1,
-        current_streak: 1,
-        days: [{ date: "2026-12-02", count: 1 }],
-      },
-    }),
-  );
-  await completeSimplifiedRoute(page);
-  await page.getByRole("button", { name: "Сохранить результат" }).click();
-
-  await page.getByRole("button", { name: "Сохранить через Telegram" }).click();
-
-  await expect(page).toHaveURL(/\/account$/);
-  await expect(
-    page.getByRole("heading", { name: "Личный кабинет" }),
-  ).toBeVisible();
-  expect(signInBody).not.toBeNull();
-  expect(signInBody!.id_token).toBe("e2e-id-token");
-  expect(signInBody!.run_id).toMatch(/^[0-9a-f-]{36}$/);
+  await page.route("**/api/v1/auth/telegram", async (route) => {
+    expect(route.request().postDataJSON()).toEqual({ id_token: "e2e-id-token", run_id: null });
+    signedIn = true;
+    await route.fulfill({ status: 201, json: account });
+  });
+  await page.route("**/api/v1/account/stats", (route) => route.fulfill({ json: {
+    timezone: "UTC", trainer_solved: 0, trainer_correct: 0,
+    active_days: 1, current_streak: 1, days: [{ date: "2026-12-08", count: 1 }],
+  } }));
+  await page.route("**/api/v1/auth/logout", async (route) => {
+    signedIn = false;
+    await route.fulfill({ status: 204 });
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Войти через Telegram", exact: true }).click();
+  await page.getByRole("button", { name: "Войти через Telegram", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Личный кабинет" })).toBeVisible();
   expect(await page.evaluate(() => (window as any).__telegramOptions)).toEqual({
     client_id: 123456789,
     nonce: "e2e-nonce-1",
     scope: [],
     lang: "ru",
   });
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Личный кабинет" })).toBeVisible();
+  // The main page must retain an entry back into the account.
+  await page.getByRole("link", { name: "English for Developers" }).click();
+  await page.getByRole("link", { name: "Кабинет", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Личный кабинет" })).toBeVisible();
+  await page.getByRole("button", { name: "Выйти", exact: true }).click();
+  await expect(page.getByRole("navigation", { name: "Основная навигация" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Войти через Telegram" })).toBeVisible();
 });
-
-for (const activeRun of [false, true]) {
-  test(`first Telegram login opens account without onboarding (active=${activeRun})`, async ({ page }) => {
-    await enableTelegram(page);
-    let signedIn = false;
-    const account = {
-      user_id: "00000000-0000-4000-8000-000000000001",
-      username: null,
-      csrf_token: "e2e-auth-csrf",
-      current_run_id: null,
-      expires_at: "2030-01-01T00:00:00Z",
-    };
-    await page.route("**/api/v1/context", async (route) => {
-      const response = await route.fetch();
-      const context = await response.json();
-      await route.fulfill({ json: { ...context, account: signedIn ? account : null } });
-    });
-    await page.route("**/api/v1/auth/telegram", async (route) => {
-      expect(route.request().postDataJSON()).toEqual({ id_token: "e2e-id-token", run_id: null });
-      signedIn = true;
-      await route.fulfill({ status: 201, json: account });
-    });
-    await page.route("**/api/v1/account/stats", (route) => route.fulfill({ json: {
-      timezone: "UTC", selected_level: null, trainer_solved: 0, trainer_correct: 0,
-      active_days: 1, current_streak: 1, days: [{ date: "2026-12-08", count: 1 }],
-    } }));
-    await page.route("**/api/v1/auth/logout", async (route) => {
-      signedIn = false;
-      await route.fulfill({ status: 204 });
-    });
-    await page.goto("/");
-    if (activeRun) {
-      await page.getByRole("button", { name: "Подобрать сложность" }).first().click();
-      await page.getByRole("button", { name: "file", exact: true }).first().click();
-    }
-    await page.getByRole("button", { name: activeRun ? "Войти" : "Войти через Telegram", exact: true }).first().click();
-    await page.getByRole("button", { name: "Войти через Telegram", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Личный кабинет" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Выйти", exact: true })).toBeVisible();
-    await page.reload();
-    await expect(page.getByRole("heading", { name: "Личный кабинет" })).toBeVisible();
-    // The main page must retain an entry back into the account.
-    await page.getByRole("link", { name: "English for Developers" }).click();
-    await page.getByRole("link", { name: "Кабинет", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Личный кабинет" })).toBeVisible();
-    await page.getByRole("button", { name: activeRun ? "Продолжить текущий подбор →" : "Пройти подбор →", exact: true }).click();
-    await expect(page.getByRole("button", { name: "file", exact: true }).first()).toBeVisible();
-    if (activeRun) {
-      await expect(page.getByRole("button", { name: "file", exact: true }).first()).toHaveAttribute("aria-pressed", "true");
-    }
-    await page.goto("/account");
-    await expect(page.getByRole("heading", { name: "Личный кабинет" })).toBeVisible();
-    await page.getByRole("button", { name: "Выйти", exact: true }).click();
-    await expect(page.getByRole("navigation", { name: "Основная навигация" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Войти через Telegram" })).toBeVisible();
-  });
-}
 
 test("closing the Telegram popup leaves the form without an error", async ({
   page,
@@ -201,12 +109,12 @@ test("desktop landing navigation shows the Telegram sign-in label and icon", asy
   await expect(signIn.locator("svg")).toBeAttached();
 
   const buttonBox = await signIn.boundingBox();
-  const questionsBox = await nav
-    .getByRole("link", { name: "Вопросы" })
+  const trainerBox = await nav
+    .getByRole("link", { name: "Тренажёр" })
     .boundingBox();
   expect(buttonBox).not.toBeNull();
-  expect(questionsBox).not.toBeNull();
-  expect(buttonBox!.x).toBeGreaterThan(questionsBox!.x);
+  expect(trainerBox).not.toBeNull();
+  expect(buttonBox!.x).toBeGreaterThan(trainerBox!.x);
 });
 
 test("phone landing navigation shows a compact Telegram sign-in button", async ({

@@ -8,11 +8,11 @@
 
 ## Переменные `:root`
 
-- Поверхности: `--bg`, `--surface`, `--surface-hover`, `--word-hover` (hover отмечаемого слова `.word` на лендинге и в онбординге), `--veil-bg` и `--veil-line` (полупрозрачная панель навигации).
+- Поверхности: `--bg`, `--surface`, `--surface-hover`, `--veil-bg` и `--veil-line` (полупрозрачная панель навигации).
 - Линии: `--line`, `--line-strong`, `--line-input` (hover поля), `--line-soft` и `--line-select` (рамки карточек и выбора в учебнике).
-- Текст: `--ink`, `--ink-hover`, `--ink-soft` и `--black` (градиент заголовка `.hero-title`), `--muted`, `--subtle`; на тёмном — `--on-dark`, `--on-dark-muted`, `--on-dark-subtle`.
+- Текст: `--ink`, `--ink-hover`, `--ink-soft` и `--black` (градиент заголовка `.hero-title`), `--muted`, `--subtle`; на тёмном — `--on-dark`.
 - Акцент и маркер: `--accent` (ссылки, фокус, полоса прогресса чтения), `--marker` (+ `--marker-ink`, `--marker-hover`) — фирменная подсветка слова.
-- Состояния: `--danger`, `--danger-ink`, `--danger-bg`, `--danger-line`, `--danger-input` (рамка невалидного поля); `--success-ink/-bg/-line`; `--warn-ink/-bg/-line`, `--warn-accent` (полоса «сложный текст»).
+- Состояния: `--danger`, `--danger-ink`, `--danger-bg`, `--danger-line`, `--danger-input` (рамка невалидного поля); `--success-ink/-bg/-line`; `--warn-ink/-bg/-line`.
 - Бренд: `--brand-telegram`.
 - Кабинет: `--heat-0…4` (хитмап активности), `--heat-border`, `--heat-focus`. Тени: `--shadow-soft`.
 - Прочее: `--ease` (кривая анимаций).

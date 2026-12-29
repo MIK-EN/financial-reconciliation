@@ -9,12 +9,6 @@ import { CabinetBank } from "../reader/Cabinet";
 import { Textbook } from "../textbook/Textbook";
 import "./account.css";
 
-const levelNames: Record<string, string> = {
-  foundations: "Основы",
-  basic_docs: "Базовая документация",
-  confident_reading: "Уверенное чтение",
-  complex_texts: "Сложные тексты",
-};
 const dateLabel = (date: string) =>
   new Intl.DateTimeFormat("ru", {
     day: "numeric",
@@ -28,9 +22,6 @@ export function AccountDashboard({
   busy,
   error,
   onHome,
-  onStart,
-  onResult,
-  onContinue,
   onReview,
   onOpenArticle,
   onLogout,
@@ -42,9 +33,6 @@ export function AccountDashboard({
   busy: boolean;
   error: string | null;
   onHome: () => void;
-  onStart: () => void;
-  onResult: () => void;
-  onContinue?: () => void;
   onReview: () => void;
   onOpenArticle: (documentId: string) => void;
   onLogout: () => void;
@@ -147,23 +135,6 @@ export function AccountDashboard({
           <>
             <div className="account-stats">
               <section className="card">
-                <h2 className="caption-3 muted">Сложность чтения</h2>
-                {stats.selected_level ? (
-                  <>
-                    <p className="account-value account-level">
-                      {levelNames[stats.selected_level] ?? stats.selected_level}
-                    </p>
-                    <button className="account-link" onClick={onResult}>
-                      Посмотреть результат →
-                    </button>
-                  </>
-                ) : (
-                  <button className="account-link" onClick={onStart}>
-                    Пройти подбор →
-                  </button>
-                )}
-              </section>
-              <section className="card">
                 <h2 className="caption-3 muted">Тренажёр</h2>
                 <p className="account-value">{stats.trainer_solved}</p>
                 <p>решено · {stats.trainer_correct} правильно</p>
@@ -235,14 +206,9 @@ export function AccountDashboard({
                 <span>Больше</span>
               </div>
               <p className="body-6 muted">
-                Действия: вход, ответ в подборе сложности или тренажёре.
+                Действия: вход, сохранение и повторение слов, задания тренажёра.
               </p>
             </section>
-            {onContinue && (
-              <button className="account-link" onClick={onContinue}>
-                Продолжить текущий подбор →
-              </button>
-            )}
             <a className="btn btn-primary" href="/trainer">
               Открыть тренажёр →
             </a>

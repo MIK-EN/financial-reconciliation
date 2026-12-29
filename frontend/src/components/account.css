@@ -14,7 +14,7 @@
 }
 .account-stats {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
   margin: 16px 0;
 }
@@ -26,9 +26,6 @@
   font-size: 36px;
   font-weight: 700;
   margin: 12px 0 4px;
-}
-.account-value.account-level {
-  font-size: 20px;
 }
 .account-link {
   color: var(--accent);
@@ -104,6 +101,9 @@ button.account-day {
   }
   .account-stats .card {
     padding: 14px;
+  }
+  .account-stats .card:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
   }
   .account-activity {
     padding: 16px;

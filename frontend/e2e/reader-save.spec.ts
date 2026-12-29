@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page, type Route, test } from "@playwright/test";
+import { createAccount } from "./account-api-helper";
 
 // No @types/node in the project: declare the one Node global the upload payload needs.
 declare const Buffer: { from(value: string): never };
@@ -472,7 +473,10 @@ test("signing in through Telegram over the reader saves the word", async ({ page
       body: 'window.Telegram = { Login: { auth(options, callback) { callback({ id_token: "e2e-id-token" }); } } };',
     }),
   );
-  await page.route("**/api/v1/auth/telegram", (route) => route.fulfill({ status: 201, json: ACCOUNT }));
+  await page.route("**/api/v1/auth/telegram", (route) => {
+    expect(route.request().postDataJSON()).toEqual({ id_token: "e2e-id-token", run_id: null });
+    return route.fulfill({ status: 201, json: ACCOUNT });
+  });
   await readText(page);
   await word(page, "deployed").click();
   await guestButton(page).click();
@@ -483,24 +487,11 @@ test("signing in through Telegram over the reader saves the word", async ({ page
   expect(new URL(page.url()).pathname).toBe("/");
 });
 
-/** A throwaway account, made the way accounts.spec.ts makes one, then signed out. */
+/** A throwaway account; the browser is left signed out, as a guest who has one. */
 async function registerAndSignOut(page: Page, username: string) {
+  await createAccount(page.request, username);
+  await page.context().clearCookies();
   await page.goto("/");
-  await page.getByRole("button", { name: "Подобрать сложность" }).first().click();
-  for (const name of ["file", "create", "new"]) {
-    await page.getByRole("button", { name, exact: true }).first().click();
-  }
-  await page.getByRole("button", { name: "Продолжить" }).click();
-  await page.getByRole("button", { name: "Все слова знакомы" }).click();
-  await page.getByRole("button", { name: "Сохранить результат" }).click();
-  await page.getByLabel("Логин").fill(username);
-  await page.getByLabel("Пароль").fill("correct horse 123");
-  await page.getByRole("button", { name: "Создать аккаунт" }).click();
-  await expect(page).toHaveURL(/\/account$/);
-  const loggedOut = page.waitForResponse((response) => response.url().includes("/api/v1/auth/logout"));
-  await page.getByRole("button", { name: "Выйти" }).click();
-  await loggedOut;
-
 }
 
 async function signInOverReader(page: Page, username: string) {
@@ -590,73 +581,4 @@ test("a long article is cut for the reader and still saves", async ({ page }) =>
     return list.map((item: { text_sha256: string }) => item.text_sha256);
   });
   expect(saved).toEqual([article.text_sha256]);
-});
-
-test("a guest run claimed by Telegram from the reader leaves a clean session for the next password sign-in", async ({
-  page,
-}) => {
-  await mockBank(page);
-  await page.route("https://oauth.telegram.org/js/telegram-login.js*", (route) =>
-    route.fulfill({
-      contentType: "text/javascript",
-      body: 'window.Telegram = { Login: { auth(options, callback) { callback({ id_token: "e2e-id-token" }); } } };',
-    }),
-  );
-  await page.route("**/api/v1/auth/telegram/nonce", (route) =>
-    route.fulfill({ json: { nonce: "e2e-nonce", client_id: "123456789" } }),
-  );
-  const telegram: { runId: string | null; claimed: unknown } = { runId: null, claimed: null };
-  await page.route("**/api/v1/auth/telegram", async (route) => {
-    telegram.runId = route.request().postDataJSON().run_id;
-    // Claiming the run revokes the guest session: the run now belongs to the account and
-    // the browser loses its guest cookie.
-    const run = await (await page.request.get(`/api/v1/onboarding/${telegram.runId}`)).json();
-    telegram.claimed = { ...run, saved_to_account: true };
-    await page.context().clearCookies();
-    return route.fulfill({ status: 201, json: { ...ACCOUNT, current_run_id: telegram.runId } });
-  });
-  await page.route("**/api/v1/onboarding/*", (route) =>
-    route.request().method() === "GET" ? route.fulfill({ json: telegram.claimed }) : route.continue(),
-  );
-  const sessions: string[] = [];
-  await page.route("**/api/v1/browser-session", async (route) => {
-    const response = await route.fetch();
-    sessions.push((await response.json()).csrf_token);
-    await route.fulfill({ response });
-  });
-  let loginCsrf: string | undefined;
-  await page.route("**/api/v1/auth/login", (route) => {
-    loginCsrf = route.request().headers()["x-csrf-token"];
-    return route.fulfill({ status: 200, json: ACCOUNT });
-  });
-  await page.route("**/api/v1/auth/logout", (route) => route.fulfill({ status: 204 }));
-
-  // A finished guest run, then the reader.
-  await page.goto("/");
-  await page.getByRole("button", { name: "Подобрать сложность" }).first().click();
-  for (const name of ["file", "create", "new"]) {
-    await page.getByRole("button", { name, exact: true }).first().click();
-  }
-  await page.getByRole("button", { name: "Продолжить" }).click();
-  await page.getByRole("button", { name: "Все слова знакомы" }).click();
-  await expect(page.getByRole("heading", { name: /Рекомендуем начать с/ })).toBeVisible();
-  await page.getByRole("link", { name: "English for Developers" }).click();
-  await readTextHere(page);
-  await word(page, "deployed").click();
-  await guestButton(page).click();
-  await signIn(page).getByRole("button", { name: "Войти через Telegram" }).click();
-  await expect(popup(page).getByText("✓ Сохранено")).toBeVisible();
-  expect(telegram.runId).toMatch(/^[0-9a-f-]{36}$/);
-  const first = sessions.length;
-
-  // Signed out, the old guest session is gone: a password sign-in must open a new one.
-  await page.getByRole("button", { name: "На главную" }).click();
-  await page.getByRole("button", { name: "Выйти" }).click();
-  await page.getByRole("button", { name: "Войти" }).first().click();
-  await page.getByLabel("Логин").fill("reader_e2e");
-  await page.getByLabel("Пароль").fill("correct horse 123");
-  await page.getByRole("button", { name: "Войти", exact: true }).click();
-  await expect(page).toHaveURL(/\/account$/);
-  expect(sessions.length).toBe(first + 1);
-  expect(loginCsrf).toBe(sessions[sessions.length - 1]);
 });

@@ -8,12 +8,10 @@ import { passwordError, PasswordField } from "./PasswordField";
 import { useRefocus } from "./useRefocus";
 
 export function RegisterForm({
-  runId,
   getCsrfToken,
   onSent,
   onCancel,
 }: {
-  runId: string | null;
   getCsrfToken: () => Promise<string>;
   onSent: (email: string, resendAt: number) => void;
   onCancel: () => void;
@@ -45,7 +43,7 @@ export function RegisterForm({
       const sent = await startRegistration(await getCsrfToken(), {
         email: address,
         password,
-        run_id: runId,
+        run_id: null,
       });
       onSent(address, Date.now() + sent.resend_after * 1000);
     } catch (caught) {

@@ -4,7 +4,6 @@ import type { Answers } from "./trainer/types";
 
 export interface AccountStats {
   timezone: string;
-  selected_level: string | null;
   trainer_solved: number;
   trainer_correct: number;
   active_days: number;
