@@ -1,0 +1,54 @@
+/* The progress example of the home page; its parts are styled by the cabinet. */
+.showcase {
+  padding: 0 0 96px;
+}
+
+.showcase-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.showcase-badge {
+  display: inline-block;
+  margin-left: 6px;
+  vertical-align: middle;
+  padding: 4px 10px;
+  border-radius: 8px;
+  text-transform: uppercase;
+  color: var(--marker-ink);
+  background: var(--marker);
+}
+
+/* The first column holds 26 weeks of the heatmap inside the card padding. */
+.showcase-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 600px) minmax(0, 1fr);
+  gap: 32px;
+  align-items: start;
+}
+
+.showcase-lists {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.showcase-lists > h3 ~ h3 {
+  margin-top: 16px;
+}
+
+/* A picture has no line about the chosen day between the cells and the legend. */
+.showcase .account-legend {
+  margin-top: 12px;
+}
+
+@media (max-width: 1100px) {
+  .showcase-columns { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 720px) {
+  .showcase { padding-bottom: 64px; }
+}

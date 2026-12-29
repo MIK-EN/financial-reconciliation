@@ -15,15 +15,24 @@ const dateLabel = (date: string) =>
  * The activity card: days come in through props, nothing is requested.
  * `interactive={false}` is a picture of it: no focusable cells and no line about the chosen day.
  */
-export function Heatmap({ days, interactive = true }: { days: AccountStats["days"]; interactive?: boolean }) {
+export function Heatmap({
+  days,
+  interactive = true,
+  level = 2,
+}: {
+  days: AccountStats["days"];
+  interactive?: boolean;
+  level?: 2 | 3;
+}) {
+  const Heading = `h${level}` as const;
   const [tooltip, setTooltip] = useState<string | null>(null);
   /** Empty cells before the first day, so that the rows are weekdays from Monday. */
   const padding = (new Date(`${days[0]?.date}T00:00:00Z`).getUTCDay() + 6) % 7;
   return (
     <section className="card account-activity" aria-labelledby="activity-title">
-      <h2 className="heading-6" id="activity-title">
+      <Heading className="heading-6" id="activity-title">
         Активность
-      </h2>
+      </Heading>
       <p className="body-6 muted">
         Последние <span className="account-period-desktop">26</span>
         <span className="account-period-mobile">12</span> недель · дни по UTC
@@ -31,7 +40,11 @@ export function Heatmap({ days, interactive = true }: { days: AccountStats["days
       {days.every((day) => day.count === 0) && (
         <p>Здесь появится ваша активность. Начните с одного задания.</p>
       )}
-      <div className="account-heatmap" aria-label="Активность по дням">
+      <div
+        className="account-heatmap"
+        role={interactive ? "group" : "img"}
+        aria-label="Активность по дням"
+      >
         {Array.from({ length: padding }, (_, i) => (
           <span key={`pad-${i}`} />
         ))}

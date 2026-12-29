@@ -21,14 +21,20 @@ async function importPastedText(page: Page, text: string) {
   await expect(page.locator("[lang='en'].reader-body")).toContainText(text);
 }
 
-test("the home page is the header, the first screen with the form and the footer", async ({ page }) => {
+test("the home page is the header, the first screen with the form, the example and the footer", async ({ page }) => {
   await page.goto("/");
 
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(HEADING);
   await expect(page.locator("mark")).toHaveText("банк знаний");
   await expect(page.getByText(SUBTITLE, { exact: true })).toBeVisible();
   await expect(page.getByRole("form", { name: "Импорт текста" })).toBeVisible();
-  await expect(page.getByRole("heading")).toHaveCount(1);
+  await expect(page.getByRole("heading")).toHaveText([
+    HEADING,
+    "Ваш прогресс Пример",
+    "Активность",
+    "Мои слова",
+    "Мои статьи",
+  ]);
   await expect(page.getByText(/подбор/i)).toHaveCount(0);
   await expect(mainNav(page).getByRole("link", { name: "Тренажёр" })).toHaveAttribute("href", "/trainer");
   await expect(mainNav(page).locator("a[href^='#']")).toHaveCount(0);
