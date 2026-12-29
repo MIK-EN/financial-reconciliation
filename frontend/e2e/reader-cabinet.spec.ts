@@ -17,6 +17,8 @@ const articles = (page: Page): Locator => page.getByRole("region", { name: "Мо
 const today = (page: Page): Locator => page.getByRole("region", { name: "На сегодня" });
 const body = (page: Page): Locator => page.locator("[lang='en'].reader-body");
 const popup = (page: Page): Locator => page.getByRole("dialog", { name: /Перевод слова/ });
+/** The short lists are read-only: editing, deleting and the search live in the full ones. */
+const showAll = (section: Locator) => section.getByRole("button", { name: "Показать все" }).click();
 /** After an answer arrived the page still renders it: two frames later "absent" means absent for good. */
 const settle = (page: Page) =>
   page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
@@ -56,7 +58,7 @@ test("the cabinet lists the saved article and words; the article reopens where i
   // The old cards moved below under their own heading.
   await expect(page.getByRole("heading", { name: "Готовые наборы слов" })).toBeVisible();
   const order = await page.locator("main h2").allTextContents();
-  expect(order.slice(0, 4)).toEqual(["На сегодня", "Мои слова", "Мои статьи", "Готовые наборы слов"]);
+  expect(order).toEqual(["На сегодня", "Активность", "Мои слова", "Мои статьи", "Тренажёр", "Готовые наборы слов"]);
 
   await articles(page).getByRole("link", { name: "Откройте первую статью →" }).click();
   await page.locator("label.import-mode", { hasText: "Текст" }).click();
@@ -122,6 +124,7 @@ test("the cabinet lists the saved article and words; the article reopens where i
   await page.getByRole("link", { name: "Кабинет" }).click();
 
   // Edit: Esc cancels, Enter saves; the server holds the new translation.
+  await showAll(words(page));
   await words(page).getByRole("button", { name: "Изменить перевод: branch" }).click();
   const field = words(page).getByLabel("Перевод слова branch");
   await field.fill("не сохранять");
@@ -159,6 +162,7 @@ test("the cabinet lists the saved article and words; the article reopens where i
   expect((await api(page, "lemmas")).lemmas).toEqual(["branch"]);
 
   // Delete the article: «Слова останутся в банке» — and they do.
+  await showAll(articles(page));
   await articles(page).getByRole("button", { name: "Удалить статью Release notes" }).click();
   await expect(articles(page).getByText("Слова останутся в банке.")).toBeVisible();
   await articles(page).getByRole("button", { name: "Удалить статью", exact: true }).click();
@@ -212,6 +216,7 @@ const wordJson = (n: number, over: Record<string, unknown> = {}) => ({
   repetitions: 0,
   review_count: 0,
   due_at: "2099-01-01T00:00:00Z",
+  created_at: "2026-12-10T10:00:00Z",
   next_intervals: { 1: { minutes: 1 }, 2: { days: 1 }, 3: { days: 3 }, 4: { days: 6 } },
   sentence: `Sentence ${n}.`,
   document_id: ID1,
@@ -343,6 +348,8 @@ test("a failed list offers «Ещё раз»; a failed delete or save keeps the 
   // React runs effects twice in development: the failure is switched off by the test, not by a counter.
   failList = false;
   await articles(page).getByRole("button", { name: "Ещё раз" }).click();
+  await showAll(articles(page));
+  await showAll(words(page));
   await expect(articles(page).getByRole("button", { name: "Notes", exact: true })).toBeVisible();
 
   await articles(page).getByRole("button", { name: "Удалить статью Notes" }).click();
@@ -366,6 +373,7 @@ test("100+ words: the list shows 20 at a time and the search looks through all o
   const list = Array.from({ length: 105 }, (_, i) => wordJson(i + 1, { translation: `слово ${i}` }));
   await mockServer(page, { docs: [], words: list, calls: [] });
   await page.goto("/account");
+  await showAll(words(page));
   await expect(words(page).getByRole("listitem")).toHaveCount(20);
   await words(page).getByRole("button", { name: "Показать ещё · 85" }).click();
   await expect(words(page).getByRole("listitem")).toHaveCount(40);
@@ -389,6 +397,7 @@ test("deleting an article that is already gone is not an error", async ({ page }
   };
   await mockServer(page, server);
   await page.goto("/account");
+  await showAll(articles(page));
   await articles(page).getByRole("button", { name: "Удалить статью Old" }).click();
   await articles(page).getByRole("button", { name: "Удалить статью", exact: true }).click();
   await expect(articles(page).getByRole("button", { name: "Old" })).toHaveCount(0);
@@ -411,6 +420,7 @@ test("a session that ended under a delete asks to sign in", async ({ page }) => 
     },
   });
   await page.goto("/account");
+  await showAll(words(page));
   await words(page).getByRole("button", { name: "Удалить слово lemma1" }).click();
   await words(page).getByRole("button", { name: "Удалить", exact: true }).click();
   await expect(page.getByLabel("Логин")).toBeVisible();
@@ -453,6 +463,7 @@ test("the home line continues the newest article; the cabinet works from the key
   await expect(page.getByRole("button", { name: "Newest notes" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Older" })).toHaveCount(0);
   await page.goto("/account");
+  await showAll(words(page));
   await expect(words(page).getByRole("listitem")).toHaveCount(1);
   const edit = words(page).getByRole("button", { name: /^Изменить перевод/ });
   await edit.focus();
@@ -481,6 +492,9 @@ test("on a 375 px phone the cabinet does not scroll sideways", async ({ page }) 
   await page.goto("/account");
   await expect(articles(page).getByRole("button", { name: /^A very long title/, exact: false })).toBeVisible();
   await expect(words(page).getByText(long, { exact: true }).first()).toBeVisible();
+  expect(await horizontalScroll(page)).toBe(0);
+  await showAll(words(page));
+  await showAll(articles(page));
   expect(await horizontalScroll(page)).toBe(0);
 });
 
@@ -643,6 +657,8 @@ test("deleting an article updates the words, deleting a word updates today's cou
   await expect(today(page).getByText("К повторению: 2 слова")).toBeVisible();
   await expect(words(page).getByText("Notes · повторить сегодня")).toHaveCount(2);
 
+  await showAll(words(page));
+  await showAll(articles(page));
   await articles(page).getByRole("button", { name: "Удалить статью Notes" }).click();
   await articles(page).getByRole("button", { name: "Удалить статью", exact: true }).click();
   await expect(articles(page).getByRole("link", { name: "Откройте первую статью →" })).toBeVisible();
@@ -677,6 +693,7 @@ test("a translation edit of a word deleted elsewhere removes the row and says so
     },
   });
   await page.goto("/account");
+  await showAll(words(page));
   await words(page).getByRole("button", { name: "Изменить перевод: lemma1" }).click();
   await words(page).getByLabel("Перевод слова lemma1").fill("новый");
   await page.keyboard.press("Enter");

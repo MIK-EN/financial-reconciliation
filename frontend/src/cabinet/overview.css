@@ -1,0 +1,126 @@
+.account-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 16px 0;
+}
+.account-stats .card {
+  padding: 20px;
+  min-width: 0;
+}
+.account-value {
+  font-size: 36px;
+  font-weight: 700;
+  margin: 12px 0 4px;
+}
+.account-heatmap {
+  display: grid;
+  grid-template-rows: repeat(7, 16px);
+  grid-auto-flow: column;
+  grid-auto-columns: 16px;
+  gap: 4px;
+  margin-top: 24px;
+}
+.account-day {
+  display: block;
+  width: 100%;
+  height: 16px;
+  min-width: 0;
+  border: 1px solid var(--heat-border);
+  border-radius: 3px;
+  padding: 0;
+}
+button.account-day {
+  cursor: pointer;
+}
+.account-day:focus-visible {
+  outline: 2px solid var(--heat-focus);
+  outline-offset: 2px;
+}
+.intensity-0 {
+  background: var(--heat-0);
+}
+.intensity-1 {
+  background: var(--heat-1);
+}
+.intensity-2 {
+  background: var(--heat-2);
+}
+.intensity-3 {
+  background: var(--heat-3);
+}
+.intensity-4 {
+  background: var(--heat-4);
+}
+.account-tooltip {
+  min-height: 40px;
+  margin-top: 12px;
+  font-size: 13px;
+}
+.account-legend {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+  font-size: 12px;
+  margin-bottom: 12px;
+}
+.account-legend .account-day {
+  width: 16px;
+}
+.account-period-mobile { display: none; }
+@media (max-width: 700px) {
+  .account-period-mobile { display: inline; }
+  .account-period-desktop { display: none; }
+  .account-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .account-stats .card {
+    padding: 14px;
+  }
+  .account-stats .card:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+  .account-activity {
+    padding: 16px;
+  }
+  .account-heatmap .account-older,
+  .account-heatmap > span {
+    display: none;
+  }
+  .account-heatmap {
+    grid-template-rows: repeat(7, 16px);
+  }
+}
+.cabinet-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+  justify-content: space-between;
+}
+.cabinet-newcomer {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 16px 0;
+}
+
+/* The trainer button keeps its own width. */
+[aria-labelledby="cabinet-trainer"] > .btn {
+  align-self: flex-start;
+  justify-self: start;
+}
+
+/* The folded full list: a display rule of its own would win over the attribute. */
+.cabinet-full[hidden],
+.cabinet-rows[hidden] {
+  display: none;
+}
+
+.cabinet-full {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}

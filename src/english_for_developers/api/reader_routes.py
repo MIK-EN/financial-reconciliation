@@ -108,6 +108,7 @@ def _word_json(
         "repetitions": word.repetitions,
         "review_count": word.review_count,
         "due_at": word.due_at,
+        "created_at": word.created_at,
         "next_intervals": _next_intervals(word, now),
     }
     if occurrence is not None:
