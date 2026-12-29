@@ -10,7 +10,7 @@ from sqlalchemy import Engine, func, select
 from sqlalchemy.orm import Session
 
 from english_for_developers.api.dependencies import get_now
-from english_for_developers.reader import words
+from english_for_developers.reader import sm2, words
 from english_for_developers.reader.text import TRUNCATE_BYTES
 from english_for_developers.storage.models import (
     DictionaryEntry,
@@ -298,13 +298,13 @@ def test_words_preview_the_next_intervals_of_schedule(client, auth, test_engine)
         "4": {"days": 6},
     }
     for lemma, card in (
-        ("deploy", words.Card(Decimal("2.50"), 0, 0)),
-        ("branch", words.Card(Decimal("2.10"), 10, 2)),
+        ("deploy", sm2.Card(Decimal("2.50"), 0, 0)),
+        ("branch", sm2.Card(Decimal("2.10"), 10, 2)),
     ):
-        for rating in words.Rating:
-            expected = words.schedule(card, rating, NOW)[0].interval_days
+        for rating in sm2.Rating:
+            expected = sm2.schedule(card, rating, NOW)[0].interval_days
             got = listed[lemma]["next_intervals"][str(int(rating))]
-            assert got == ({"minutes": 1} if rating is words.Rating.AGAIN else {"days": expected})
+            assert got == ({"minutes": 1} if rating is sm2.Rating.AGAIN else {"days": expected})
     # 10 days at ease 2.10: hard 12, good 21, easy 27 (not the first-review constants).
     assert listed["branch"]["next_intervals"]["3"] == {"days": 21}
     reviewed = client.post(

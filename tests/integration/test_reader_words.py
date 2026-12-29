@@ -9,7 +9,8 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from english_for_developers.reader import words
-from english_for_developers.reader.words import NotFound, Rating, StaleReview
+from english_for_developers.reader.sm2 import Rating
+from english_for_developers.reader.words import NotFound, StaleReview
 from english_for_developers.storage.models import User, WordOccurrence
 
 NOW = datetime(2026, 12, 16, 12, 0, tzinfo=UTC)

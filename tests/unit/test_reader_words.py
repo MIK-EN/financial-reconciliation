@@ -3,7 +3,7 @@ from decimal import Decimal
 
 import pytest
 
-from english_for_developers.reader.words import Card, Rating, schedule
+from english_for_developers.reader.sm2 import Card, Rating, schedule
 
 NOW = datetime(2026, 12, 16, 12, 0, tzinfo=UTC)
 NEW = Card(Decimal("2.50"), 0, 0)
