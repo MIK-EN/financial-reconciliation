@@ -1,4 +1,5 @@
 import { type Browser, expect, type Page, test } from "@playwright/test";
+import { createAccount } from "./account-api-helper";
 
 declare const process: { env: Record<string, string | undefined> };
 
@@ -141,26 +142,7 @@ test("the link works beside another signed-in account and is gone after a reload
 /** Username accounts are made where the old sign-up is still open (flag off). */
 async function oldAccount(browser: Browser, username: string) {
   const context = await browser.newContext({ baseURL: OLD_APP });
-  const headers: Record<string, string> = { Origin: OLD_APP };
-  const session = await context.request.post("/api/v1/browser-session", { headers, data: {} });
-  headers["X-CSRF-Token"] = (await session.json()).csrf_token;
-  let run = await (await context.request.post("/api/v1/onboarding", { headers, data: {} })).json();
-  while (run.status === "active") {
-    const data = {
-      step_id: run.step.id,
-      mode: "all_known",
-      word_ids: [],
-      content_version: run.bundle_version,
-    };
-    run = await (
-      await context.request.post(`/api/v1/onboarding/${run.id}/answers`, { headers, data })
-    ).json();
-  }
-  const created = await context.request.post("/api/v1/auth/register", {
-    headers,
-    data: { username, password: PASSWORD, run_id: run.id },
-  });
-  expect(created.status()).toBe(201);
+  await createAccount(context.request, username, { origin: OLD_APP, password: PASSWORD });
   await context.close();
 }
 

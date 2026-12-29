@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { createAccount, ORIGIN as origin, uniqueName } from "./account-api-helper";
 
 declare const process: { env: Record<string, string | undefined> };
 
@@ -6,37 +7,8 @@ test("account redirects guests to login and restores server trainer progress", a
   page,
   browser,
 }) => {
-  const username = `e2e_${Date.now()}_dashboard`;
-  const origin = `http://127.0.0.1:${process.env.E2E_FRONTEND_PORT ?? "5173"}`;
-  const session = await page.request.post("/api/v1/browser-session", {
-    headers: { Origin: origin },
-    data: {},
-  });
-  const headers = {
-    Origin: origin,
-    "X-CSRF-Token": (await session.json()).csrf_token,
-  };
-  let run = await (
-    await page.request.post("/api/v1/onboarding", { headers, data: {} })
-  ).json();
-  while (run.status === "active") {
-    run = await (
-      await page.request.post(`/api/v1/onboarding/${run.id}/answers`, {
-        headers,
-        data: {
-          step_id: run.step.id,
-          mode: "all_known",
-          word_ids: [],
-          content_version: run.bundle_version,
-        },
-      })
-    ).json();
-  }
-  const registered = await page.request.post("/api/v1/auth/register", {
-    headers,
-    data: { username, password: "correct horse 123", run_id: run.id },
-  });
-  expect(registered.status()).toBe(201);
+  const username = uniqueName("dash");
+  await createAccount(page.request, username);
   await page.goto("/account");
   await expect(
     page.getByRole("heading", { name: "Личный кабинет" }),
@@ -60,6 +32,9 @@ test("account redirects guests to login and restores server trainer progress", a
   await expect(
     page.getByRole("heading", { name: "Личный кабинет" }),
   ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Активность", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Сложность чтения" })).toHaveCount(0);
+  await expect(page.getByText(/подбор/i)).toHaveCount(0);
 
   await page.getByRole("link", { name: "Открыть тренажёр" }).click();
   await page.setViewportSize({ width: 375, height: 812 });

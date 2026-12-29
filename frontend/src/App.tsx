@@ -2,30 +2,21 @@ import { useEffect, useRef, useState } from "react";
 
 import {
   ApiRequestError,
-  claimRun,
   createBrowserSession,
   getContext,
-  getRun,
   getTelegramNonce,
   login as loginAccount,
   logout as logoutAccount,
-  register as registerAccount,
   signInWithTelegram,
-  startRun,
-  submitAnswer,
-  updateSelection,
 } from "./api";
 import { AccountDashboard } from "./components/AccountDashboard";
 import { FlowShell, LoadingScreen } from "./components/FlowShell";
 import { Landing } from "./components/Landing";
-import { ResultScreen } from "./components/ResultScreen";
-import { TextStep } from "./components/TextStep";
-import type { AccountMode, TelegramOption } from "./components/AccountForm";
+import type { TelegramOption } from "./components/AccountForm";
 import { AccountPanel } from "./auth/AccountPanel";
 import { useEmailAuth } from "./auth/useEmailAuth";
 import { authErrorMessage } from "./auth/errors";
 import { forgetSentAddress } from "./auth/sentAddress";
-import { clearDraft } from "./draft";
 import type { Extracted } from "./reader/api";
 import { ContinueLine } from "./reader/ContinueLine";
 import { DueLine } from "./reader/DueLine";
@@ -38,7 +29,7 @@ import {
   loadTelegramLibrary,
   openTelegramPopup,
 } from "./telegram";
-import type { AccountContext, Level, RunState } from "./types";
+import type { AccountContext } from "./types";
 
 function errorMessage(error: unknown): string {
   if (error instanceof ApiRequestError && error.status === 503) {
@@ -53,9 +44,6 @@ function errorMessage(error: unknown): string {
 function telegramErrorMessage(error: unknown): string {
   if (error instanceof ApiRequestError) {
     const code = error.body?.code;
-    if (code === "registration_conflict") {
-      return "Не удалось сохранить результат. Повторите вход или попробуйте без сохранения результата.";
-    }
     if (code === "identity_conflict") {
       return "Этот Telegram только что привязан к аккаунту. Нажмите «Войти через Telegram» ещё раз.";
     }
@@ -80,21 +68,11 @@ type TelegramState =
       csrfToken: string;
     };
 
-type Screen = "home" | "flow" | "account" | "review" | "read";
+type Screen = "home" | "account" | "review" | "read";
 
 /** `/read/<id>`: a saved article; the id is in the address so a reload (F5) opens the same one. */
 function readIdFromPath(): string | null {
   return /^\/read\/([^/]+)$/.exec(window.location.pathname)?.[1] ?? null;
-}
-
-function keepNewestRun(
-  current: RunState | null,
-  candidate: RunState,
-): RunState {
-  if (current?.id === candidate.id && current.revision > candidate.revision) {
-    return current;
-  }
-  return candidate;
 }
 
 export function App() {
@@ -105,11 +83,10 @@ export function App() {
   const [accountError, setAccountError] = useState<string | null>(null);
   const [guestCsrfToken, setGuestCsrfToken] = useState<string | null>(null);
   const [account, setAccount] = useState<AccountContext | null>(null);
-  const [accountMode, setAccountMode] = useState<AccountMode | null>(null);
+  /** The sign-in page; over the reader the dialog below is used instead. */
+  const [loginOpen, setLoginOpen] = useState(false);
   /** The sign-in dialog over the reader (DR11); the page behind it does not change. */
   const [readerSignIn, setReaderSignIn] = useState(false);
-  const [accountOfferDismissed, setAccountOfferDismissed] = useState(false);
-  const [run, setRun] = useState<RunState | null>(null);
   const [article, setArticle] = useState<Extracted | null>(null);
   /** The review screen shows the words of one article when this is set, otherwise all due words. */
   const [reviewDocument, setReviewDocument] = useState<string | null>(null);
@@ -119,7 +96,6 @@ export function App() {
   const [telegram, setTelegram] = useState<TelegramState>({ status: "off" });
   const [telegramAttempt, setTelegramAttempt] = useState(0);
   const emailAuth = useEmailAuth();
-  const hasRun = run !== null;
   const sessionRequest = useRef<Promise<string> | null>(null);
 
   /** One guest session at a time: the Telegram setup and a quick sign-in must share the request. */
@@ -139,7 +115,7 @@ export function App() {
   // Prepare Telegram while the account form is open: the nonce and the library
   // must be ready before the click, otherwise the browser blocks the popup.
   useEffect(() => {
-    if (accountMode === null && !readerSignIn) return;
+    if (!loginOpen && !readerSignIn) return;
     let cancelled = false;
 
     async function prepare() {
@@ -170,13 +146,12 @@ export function App() {
       cancelled = true;
     };
     // guestCsrfToken is read once per opening; a new token must not re-issue the nonce.
-  }, [accountMode, readerSignIn, telegramAttempt]);
+  }, [loginOpen, readerSignIn, telegramAttempt]);
 
   useEffect(() => {
     let cancelled = false;
 
     async function restore() {
-      let restored: RunState | null = null;
       let signedIn = false;
       try {
         const context = await getContext();
@@ -186,16 +161,11 @@ export function App() {
         setAccount(context.account);
         if (window.location.pathname === "/account") {
           setScreen("account");
-          if (context.account === null) setAccountMode("login");
+          if (context.account === null) setLoginOpen(true);
         }
         // A reload between the letter and the code returns to the code.
         if (emailAuth.restore(context) !== null) {
-          setAccountMode("login");
-        }
-        const runId =
-          context.anonymous_run_id ?? context.account?.current_run_id ?? null;
-        if (runId !== null) {
-          restored = await getRun(runId);
+          setLoginOpen(true);
         }
       } catch (caught) {
         if (!cancelled) setError(errorMessage(caught));
@@ -203,7 +173,6 @@ export function App() {
       if (cancelled) return;
 
       if (window.location.pathname === "/account") {
-        if (restored !== null) setRun(restored);
         setLoading(false);
         return;
       }
@@ -212,7 +181,6 @@ export function App() {
         const documentId: unknown = window.history.state?.documentId;
         setReviewDocument(typeof documentId === "string" ? documentId : null);
         setScreen("review");
-        if (restored !== null) setRun(restored);
         setLoading(false);
         return;
       }
@@ -221,18 +189,11 @@ export function App() {
       if (readId !== null && signedIn) {
         setReadDocument(readId);
         setScreen("read");
-        if (restored !== null) setRun(restored);
         setLoading(false);
         return;
       }
-      const isHomeEntry = window.history.state?.screen === "home";
-      if (restored !== null) {
-        setRun(restored);
-        if (!isHomeEntry) {
-          window.history.replaceState({ screen: "flow" }, "", "/onboarding");
-          setScreen("flow");
-        }
-      } else if (!isHomeEntry || window.location.pathname !== "/") {
+      // Anything else is the home page, the retired /onboarding address included.
+      if (window.history.state?.screen !== "home" || window.location.pathname !== "/") {
         window.history.replaceState({ screen: "home" }, "", "/");
       }
       setLoading(false);
@@ -246,6 +207,11 @@ export function App() {
 
   useEffect(() => {
     function handlePopState(event: PopStateEvent) {
+      setError(null);
+      // An old history entry of the retired screens.
+      if (window.location.pathname === "/onboarding") {
+        window.history.replaceState({ screen: "home" }, "", "/");
+      }
       const readId = readIdFromPath();
       const next =
         window.location.pathname === "/account"
@@ -254,26 +220,25 @@ export function App() {
             ? "read"
           : event.state?.screen === "review" && account !== null
             ? "review"
-            : event.state?.screen === "flow" && hasRun
-              ? "flow"
-              : "home";
+            : "home";
       if (next === "read") setReadDocument(readId);
       if (next === "review") {
         const documentId: unknown = event.state?.documentId;
         setReviewDocument(typeof documentId === "string" ? documentId : null);
       }
       setScreen(next);
-      setAccountMode(next === "account" && account === null ? "login" : null);
+      setLoginOpen(next === "account" && account === null);
     }
 
     window.addEventListener("popstate", handlePopState);
     return () => window.removeEventListener("popstate", handlePopState);
-  }, [hasRun, account]);
+  }, [account]);
 
   function openAccount() {
+    setError(null);
     window.history.pushState({ screen: "account" }, "", "/account");
     setScreen("account");
-    setAccountMode(null);
+    setLoginOpen(false);
   }
 
   function openReview(documentId: string | null) {
@@ -288,20 +253,16 @@ export function App() {
     setScreen("read");
   }
 
-  function openFlow() {
-    window.history.pushState({ screen: "flow" }, "", "/onboarding");
-    setScreen("flow");
-  }
-
   function handleHome() {
+    setError(null);
     window.history.pushState({ screen: "home" }, "", "/");
     setScreen("home");
-    setAccountMode(null);
+    setLoginOpen(false);
   }
 
   function openLogin() {
     setAccountError(null);
-    setAccountMode("login");
+    setLoginOpen(true);
   }
 
   function openReaderSignIn() {
@@ -309,138 +270,10 @@ export function App() {
     setReaderSignIn(true);
   }
 
-  async function handleStart() {
-    setError(null);
-    if (run !== null) {
-      openFlow();
-      return;
-    }
-
-    setBusy(true);
-    try {
-      let token = guestCsrfToken;
-      if (token === null) {
-        const session = await createBrowserSession();
-        token = session.csrf_token;
-        setGuestCsrfToken(token);
-      }
-      const started = await startRun(token);
-      setRun((current) => keepNewestRun(current, started));
-      openFlow();
-    } catch (caught) {
-      setError(errorMessage(caught));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleAnswer(wordIds: string[]) {
-    if (run?.status !== "active" || guestCsrfToken === null) return;
-    const submittedRun = run;
-    setBusy(true);
-    setError(null);
-    try {
-      const next = await submitAnswer(submittedRun.id, guestCsrfToken, {
-        step_id: submittedRun.step.id,
-        mode: wordIds.length === 0 ? "all_known" : "unknown_words",
-        word_ids: wordIds,
-        content_version: submittedRun.bundle_version,
-      });
-      clearDraft(submittedRun);
-      setRun((current) => keepNewestRun(current, next));
-    } catch (caught) {
-      if (caught instanceof ApiRequestError && caught.status === 409) {
-        try {
-          const restored = await getRun(submittedRun.id);
-          if (
-            restored.status === "completed" ||
-            restored.step.id !== submittedRun.step.id
-          ) {
-            clearDraft(submittedRun);
-          }
-          setRun((current) => keepNewestRun(current, restored));
-        } catch (restoreError) {
-          setError(errorMessage(restoreError));
-        }
-      } else {
-        setError(errorMessage(caught));
-      }
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleSelection(level: Level) {
-    if (run?.status !== "completed") return;
-    const csrfToken = run.saved_to_account
-      ? account?.csrf_token
-      : guestCsrfToken;
-    if (csrfToken == null) return;
-    const submittedRun = run;
-    setBusy(true);
-    setError(null);
-    try {
-      const next = await updateSelection(
-        submittedRun.id,
-        csrfToken,
-        level,
-        submittedRun.revision,
-      );
-      setRun((current) => keepNewestRun(current, next));
-    } catch (caught) {
-      if (caught instanceof ApiRequestError && caught.status === 409) {
-        try {
-          const restored = await getRun(submittedRun.id);
-          setRun((current) => keepNewestRun(current, restored));
-        } catch (restoreError) {
-          setError(errorMessage(restoreError));
-        }
-      } else {
-        setError(errorMessage(caught));
-      }
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleRegister(username: string, password: string) {
-    if (run?.status !== "completed" || guestCsrfToken === null) return;
-    const completedRun = run;
-    setBusy(true);
-    setAccountError(null);
-    try {
-      const registered = await registerAccount(guestCsrfToken, {
-        username,
-        password,
-        run_id: completedRun.id,
-      });
-      setAccount(registered);
-      setGuestCsrfToken(null);
-      openAccount();
-      const saved = await getRun(completedRun.id);
-      setRun((current) => keepNewestRun(current, saved));
-    } catch (caught) {
-      setAccountError(errorMessage(caught));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleRegistered(registered: AccountContext) {
+  function handleRegistered(registered: AccountContext) {
     setAccount(registered);
-    // The server ends the guest session only when its result moved to the account.
-    if (registered.current_run_id !== null) setGuestCsrfToken(null);
     if (readerSignIn) setReaderSignIn(false);
     else openAccount();
-    const runId = run?.id ?? registered.current_run_id;
-    if (runId !== null && runId !== undefined) {
-      try {
-        const restored = await getRun(runId);
-        setRun((current) => keepNewestRun(current, restored));
-      } catch (caught) {
-        setError(errorMessage(caught));
-      }
-    }
   }
 
   async function handleLogin(username: string, password: string) {
@@ -453,10 +286,6 @@ export function App() {
       // The reader saves the waiting word by itself and stays where it is.
       if (readerSignIn) setReaderSignIn(false);
       else openAccount();
-      if (run === null && loggedIn.current_run_id !== null) {
-        const restored = await getRun(loggedIn.current_run_id);
-        setRun((current) => keepNewestRun(current, restored));
-      }
     } catch (caught) {
       setAccountError(
         caught instanceof ApiRequestError &&
@@ -488,30 +317,13 @@ export function App() {
       }
       return;
     }
-    const guestRun =
-      run?.status === "completed" && !run.saved_to_account ? run : null;
     setBusy(true);
     setAccountError(null);
     try {
-      const signedIn = await signInWithTelegram(csrfToken, {
-        id_token: result.id_token,
-        run_id: guestRun?.id ?? null,
-      });
+      const signedIn = await signInWithTelegram(csrfToken, result.id_token);
       setAccount(signedIn);
       if (readerSignIn) setReaderSignIn(false);
       else openAccount();
-      if (guestRun !== null) {
-        // A new Telegram account claims the run and revokes the guest session;
-        // an existing account leaves the guest run for an explicit claim.
-        const refreshed = await getRun(guestRun.id);
-        if (refreshed.status === "completed" && refreshed.saved_to_account) {
-          setGuestCsrfToken(null);
-        }
-        setRun((current) => keepNewestRun(current, refreshed));
-      } else if (run === null && signedIn.current_run_id !== null) {
-        const restored = await getRun(signedIn.current_run_id);
-        setRun((current) => keepNewestRun(current, restored));
-      }
     } catch (caught) {
       setAccountError(telegramErrorMessage(caught));
       setTelegramAttempt((attempt) => attempt + 1); // Fetch a fresh nonce for the retry.
@@ -530,12 +342,11 @@ export function App() {
   const registration = emailAuth.enabled || emailAuth.pending !== null
     ? {
         enabled: emailAuth.enabled,
-        runId: run?.status === "completed" && !run.saved_to_account ? run.id : null,
         pending: emailAuth.pending,
         getCsrfToken: ensureGuestCsrf,
         onPending: emailAuth.setPending,
         onDismiss: emailAuth.dismiss,
-        onRegistered: (registered: AccountContext) => void handleRegistered(registered),
+        onRegistered: handleRegistered,
       }
     : null;
 
@@ -548,47 +359,6 @@ export function App() {
       forgetSentAddress();
       setAccount(null);
       handleHome();
-      if (run?.status === "completed" && run.saved_to_account) {
-        setRun(null);
-        window.history.replaceState({ screen: "home" }, "", "/");
-        setScreen("home");
-      }
-    } catch (caught) {
-      setError(errorMessage(caught));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleOpenResult() {
-    if (account?.current_run_id == null) return;
-    setBusy(true);
-    setError(null);
-    try {
-      setRun(await getRun(account.current_run_id));
-      openFlow();
-    } catch (caught) {
-      setError(errorMessage(caught));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleClaim() {
-    if (run?.status !== "completed" || account === null || run.saved_to_account)
-      return;
-    const guestRun = run;
-    setBusy(true);
-    setError(null);
-    try {
-      const saved = await claimRun(
-        guestRun.id,
-        account.csrf_token,
-        guestRun.revision,
-      );
-      setRun((current) => keepNewestRun(current, saved));
-      setAccount({ ...account, current_run_id: guestRun.id });
-      setGuestCsrfToken(null);
     } catch (caught) {
       setError(errorMessage(caught));
     } finally {
@@ -599,20 +369,16 @@ export function App() {
   if (loading) {
     return <LoadingScreen />;
   }
-  if (
-    accountMode === "login" &&
-    (screen !== "flow" || run === null || run.status === "active")
-  ) {
+  if (loginOpen) {
     return (
       <FlowShell busy={busy} onHome={handleHome}>
         <AccountPanel
           registration={registration}
-          mode="login"
           busy={busy}
           error={accountError}
           onSubmit={handleLogin}
           onCancel={() =>
-            screen === "account" ? handleHome() : setAccountMode(null)
+            screen === "account" ? handleHome() : setLoginOpen(false)
           }
           telegram={telegramOption}
         />
@@ -651,13 +417,6 @@ export function App() {
         busy={busy}
         error={error}
         onHome={handleHome}
-        onStart={() => void handleStart()}
-        onResult={() => void handleOpenResult()}
-        onContinue={
-          run && (run.status === "active" || !run.saved_to_account)
-            ? openFlow
-            : undefined
-        }
         onReview={() => openReview(null)}
         onOpenArticle={openArticle}
         onLogout={() => void handleLogout()}
@@ -674,8 +433,7 @@ export function App() {
   const readerDialog = readerSignIn ? (
     <SignInDialog busy={busy} onCancel={() => setReaderSignIn(false)}>
       <AccountPanel
-          registration={registration}
-        mode="login"
+        registration={registration}
         busy={busy}
         error={accountError}
         onSubmit={handleLogin}
@@ -739,88 +497,24 @@ export function App() {
       />
     );
   }
-  if (screen === "home" || run === null) {
-    return (
-      <Landing
-        busy={busy}
-        error={error}
-        signedIn={account !== null}
-        onStart={() => void handleStart()}
-        onLogin={openLogin}
-        onImported={setArticle}
-        dueLine={
-          account === null ? null : (
-            <div className="due-line body-3">
-              <ContinueLine csrfToken={account.csrf_token} onOpen={openArticle} />
-              <DueLine csrfToken={account.csrf_token} onReview={() => openReview(null)} />
-            </div>
-          )
-        }
-        focusTitle={focusHome}
-        onTitleFocused={() => setFocusHome(false)}
-        accountNavigation={accountNavigation}
-      />
-    );
-  }
-  const headerAction =
-    account === null && accountMode === null ? (
-      <button
-        className="btn btn-ghost btn-sm button-sm"
-        type="button"
-        onClick={openLogin}
-      >
-        Войти
-      </button>
-    ) : (
-      accountNavigation
-    );
-  if (run.status === "active") {
-    return (
-      <TextStep
-        key={run.step.id}
-        run={run}
-        busy={busy}
-        error={error}
-        onHome={handleHome}
-        headerAction={headerAction}
-        onSubmit={handleAnswer}
-      />
-    );
-  }
   return (
-    <ResultScreen
-      run={run}
+    <Landing
       busy={busy}
       error={error}
-      account={account}
-      onHome={handleHome}
-      headerAction={headerAction}
-      accountOfferDismissed={accountOfferDismissed}
-      accountForm={
-        accountMode === null ? null : (
-          <AccountPanel
-          registration={registration}
-            key={accountMode}
-            mode={accountMode}
-            busy={busy}
-            error={accountError}
-            onSubmit={accountMode === "register" ? handleRegister : handleLogin}
-            onCancel={() => setAccountMode(null)}
-            telegram={telegramOption}
-          />
+      signedIn={account !== null}
+      onLogin={openLogin}
+      onImported={setArticle}
+      dueLine={
+        account === null ? null : (
+          <div className="due-line body-3">
+            <ContinueLine csrfToken={account.csrf_token} onOpen={openArticle} />
+            <DueLine csrfToken={account.csrf_token} onReview={() => openReview(null)} />
+          </div>
         )
       }
-      onSelectLevel={(level) => void handleSelection(level)}
-      onRegister={() => {
-        setAccountError(null);
-        setAccountMode("register");
-      }}
-      onLogin={openLogin}
-      onClaim={() => void handleClaim()}
-      onDismissAccountOffer={() => {
-        setAccountOfferDismissed(true);
-        setAccountMode(null);
-      }}
+      focusTitle={focusHome}
+      onTitleFocused={() => setFocusHome(false)}
+      accountNavigation={accountNavigation}
     />
   );
 }

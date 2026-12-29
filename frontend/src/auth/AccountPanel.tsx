@@ -27,8 +27,7 @@ export function AccountPanel({
   }, [forgot]);
 
   if (registration !== null) {
-    const signUp = form.mode === "register" || signingUp;
-    if (registration.pending !== null || (registration.enabled && signUp)) {
+    if (registration.pending !== null || (registration.enabled && signingUp)) {
       return (
         <EmailRegistration
           {...registration}

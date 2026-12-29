@@ -7,7 +7,7 @@ interface FlowShellProps {
   busy?: boolean;
 }
 
-/** Page frame for the onboarding flow: brand header and a centred reading column. */
+/** Page frame for the inner screens: brand header and a centred reading column. */
 export function FlowShell({ onHome, headerAction, children, busy = false }: FlowShellProps) {
   return (
     <div className="flow">

@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page, type Route, test } from "@playwright/test";
+import { createAccount, PASSWORD } from "./account-api-helper";
 
-const PASSWORD = "correct horse 123";
 const CSRF = "e2e-account-csrf";
 const ACCOUNT = {
   user_id: "00000000-0000-4000-8000-000000000001",
@@ -26,18 +26,10 @@ const horizontalScroll = (page: Page) =>
 // ---- Real backend -------------------------------------------------------------------------
 
 async function register(page: Page, username: string) {
-  await page.goto("/");
-  await page.getByRole("button", { name: "Подобрать сложность" }).first().click();
-  for (const name of ["file", "create", "new"]) {
-    await page.getByRole("button", { name, exact: true }).first().click();
-  }
-  await page.getByRole("button", { name: "Продолжить" }).click();
-  await page.getByRole("button", { name: "Все слова знакомы" }).click();
-  await page.getByRole("button", { name: "Сохранить результат" }).click();
-  await page.getByLabel("Логин").fill(username);
-  await page.getByLabel("Пароль").fill(PASSWORD);
-  await page.getByRole("button", { name: "Создать аккаунт" }).click();
-  await expect(page).toHaveURL(/\/account$/);
+  await createAccount(page.request, username);
+  await page.goto("/account");
+  // The brand link leads home without a reload only once the cabinet is drawn.
+  await expect(page.getByRole("heading", { name: "Мои статьи" })).toBeVisible();
 }
 
 const ARTICLE = ["Release notes", ...Array.from({ length: 40 }, (_, i) => `Part ${i}: we deploy the branch carefully today.`)].join("\n\n");

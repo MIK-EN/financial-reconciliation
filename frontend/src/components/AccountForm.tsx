@@ -2,8 +2,6 @@ import { type FormEvent, useState } from "react";
 
 import { LockSimple, PaperPlaneTilt, WarningCircle } from "./Icons";
 
-export type AccountMode = "register" | "login";
-
 /** null hides the Telegram option entirely (Telegram login is not configured). */
 export type TelegramOption =
   | { status: "loading" }
@@ -11,7 +9,6 @@ export type TelegramOption =
   | { status: "unavailable" };
 
 interface AccountFormProps {
-  mode: AccountMode;
   busy: boolean;
   error: string | null;
   onSubmit: (username: string, password: string) => Promise<void>;
@@ -24,8 +21,6 @@ interface AccountFormProps {
   onForgot?: () => void;
 }
 
-const USERNAME_PATTERN = /^[a-z0-9_]{3,32}$/;
-const PASSWORD_MIN = 15;
 const PASSWORD_MAX = 128;
 
 interface FieldErrors {
@@ -33,18 +28,11 @@ interface FieldErrors {
   password?: string;
 }
 
-function validate(mode: AccountMode, username: string, password: string): FieldErrors {
+function validate(username: string, password: string): FieldErrors {
   const errors: FieldErrors = {};
-  const normalized = username.trim().toLowerCase();
-  if (normalized === "") errors.username = "Введите логин.";
-  else if (mode === "register" && !USERNAME_PATTERN.test(normalized)) {
-    errors.username = "Логин может содержать от 3 до 32 символов: латиницу, цифры и подчёркивание.";
-  }
+  if (username.trim() === "") errors.username = "Введите логин.";
   if (password === "") errors.password = "Введите пароль.";
-  else if (mode === "register" && password.length < PASSWORD_MIN) {
-    const missing = PASSWORD_MIN - password.length;
-    errors.password = `Пароль короче ${PASSWORD_MIN} символов. Добавьте ещё ${missing}.`;
-  } else if (password.length > PASSWORD_MAX) {
+  else if (password.length > PASSWORD_MAX) {
     errors.password = `Пароль длиннее ${PASSWORD_MAX} символов.`;
   }
   return errors;
@@ -75,19 +63,18 @@ export function TelegramBlock({
         onClick={option.status === "ready" ? option.onClick : undefined}
       >
         <PaperPlaneTilt />
-        {isRegister ? "Сохранить через Telegram" : "Войти через Telegram"}
+        {isRegister ? "Зарегистрироваться через Telegram" : "Войти через Telegram"}
       </button>
       <span className="caption-5 muted">
         {isRegister
           ? "Без логина и пароля: аккаунт будет привязан к вашему Telegram."
-          : "Войдите или создайте аккаунт сразу — без обязательного подбора сложности."}
+          : "Войдите или создайте аккаунт сразу."}
       </span>
     </div>
   );
 }
 
 export function AccountForm({
-  mode,
   busy,
   error,
   onSubmit,
@@ -100,11 +87,10 @@ export function AccountForm({
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
-  const isRegister = mode === "register";
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const errors = validate(mode, username, password);
+    const errors = validate(username, password);
     setFieldErrors(errors);
     if (errors.username !== undefined || errors.password !== undefined) return;
     void onSubmit(username, password);
@@ -114,18 +100,13 @@ export function AccountForm({
     <section className="card stack-16" aria-labelledby="account-title" style={{ maxWidth: 520 }}>
       <div className="stack-4">
         <h2 id="account-title" className="heading-5">
-          {isRegister ? "Сохранить результат" : "Войти"}
+          Войти
         </h2>
-        <p className="body-6 muted">
-          {intro ??
-            (isRegister
-              ? "Рекомендация и выбранная сложность сохранятся в новом аккаунте."
-              : "Войдите, чтобы открыть сохранённый результат.")}
-        </p>
+        <p className="body-6 muted">{intro ?? "Войдите, чтобы открыть кабинет."}</p>
       </div>
       {telegram === null ? null : (
         <>
-          <TelegramBlock option={telegram} isRegister={isRegister} busy={busy} />
+          <TelegramBlock option={telegram} isRegister={false} busy={busy} />
           <p className="divider caption-5">
             {emailSignUp === undefined ? "или логин и пароль" : "или почта и пароль"}
           </p>
@@ -162,8 +143,7 @@ export function AccountForm({
             id="username-note"
             className={fieldErrors.username === undefined ? "caption-5 muted" : "caption-4 field-error"}
           >
-            {fieldErrors.username ??
-              (isRegister ? "От 3 до 32 символов: латиница, цифры и подчёркивание" : "")}
+            {fieldErrors.username}
           </span>
         </label>
         <label className="field">
@@ -172,7 +152,7 @@ export function AccountForm({
             className="input"
             name="password"
             type="password"
-            autoComplete={isRegister ? "new-password" : "current-password"}
+            autoComplete="current-password"
             maxLength={PASSWORD_MAX}
             required
             value={password}
@@ -188,7 +168,7 @@ export function AccountForm({
             id="password-note"
             className={fieldErrors.password === undefined ? "caption-5 muted" : "caption-4 field-error"}
           >
-            {fieldErrors.password ?? (isRegister ? `Не короче ${PASSWORD_MIN} символов` : "")}
+            {fieldErrors.password}
           </span>
         </label>
         {onForgot === undefined ? null : (
@@ -206,7 +186,7 @@ export function AccountForm({
         )}
         <div className="actions">
           <button className="btn btn-primary button-md" type="submit" disabled={busy}>
-            {busy ? (isRegister ? "Сохраняем…" : "Входим…") : isRegister ? "Создать аккаунт" : "Войти"}
+            {busy ? "Входим…" : "Войти"}
           </button>
           <button className="btn btn-ghost button-md" type="button" disabled={busy} onClick={onCancel}>
             Отмена

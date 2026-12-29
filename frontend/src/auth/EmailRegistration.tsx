@@ -11,7 +11,6 @@ import "./auth.css";
 export interface RegistrationProps {
   /** False when the flag is off: only an already sent code can be finished. */
   enabled: boolean;
-  runId: string | null;
   pending: PendingSignUp | null;
   getCsrfToken: () => Promise<string>;
   /** The server keeps the pending sign-up; remember it while this panel is closed. */
@@ -21,7 +20,6 @@ export interface RegistrationProps {
 }
 
 export function EmailRegistration({
-  runId,
   pending,
   getCsrfToken,
   onPending,
@@ -58,7 +56,6 @@ export function EmailRegistration({
       ) : null}
       {pending === null ? (
         <RegisterForm
-          runId={runId}
           getCsrfToken={getCsrfToken}
           onSent={(address, resendAt) => {
             setEmail(address);

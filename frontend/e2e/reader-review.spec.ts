@@ -1,11 +1,9 @@
 import { expect, type Locator, type Page, type Route, test } from "@playwright/test";
+import { createAccount, uniqueName } from "./account-api-helper";
 
-declare const process: { env: Record<string, string | undefined> };
 
 import { splitSentence } from "../src/reader/cards";
 
-const ORIGIN = `http://127.0.0.1:${process.env.E2E_FRONTEND_PORT ?? "5173"}`;
-const PASSWORD = "correct horse 123";
 const CSRF = "e2e-account-csrf";
 const ACCOUNT = {
   user_id: "00000000-0000-4000-8000-000000000001",
@@ -462,28 +460,8 @@ test("a signed-in user with nothing due sees no line", async ({ page }) => {
 
 /** A throwaway account made through the API; the session cookie stays in the page's context. */
 async function signUp(page: Page): Promise<void> {
-  const session = await page.request.post("/api/v1/browser-session", { headers: { Origin: ORIGIN }, data: {} });
-  const headers = { Origin: ORIGIN, "X-CSRF-Token": (await session.json()).csrf_token };
-  let run = await (await page.request.post("/api/v1/onboarding", { headers, data: {} })).json();
-  while (run.status === "active") {
-    run = await (
-      await page.request.post(`/api/v1/onboarding/${run.id}/answers`, {
-        headers,
-        data: { step_id: run.step.id, mode: "all_known", word_ids: [], content_version: run.bundle_version },
-      })
-    ).json();
-  }
-  const registered = await page.request.post("/api/v1/auth/register", {
-    headers,
-    data: { username: `e2e_${Date.now()}_${Math.random().toString(36).slice(2, 8)}_rv`, password: PASSWORD, run_id: run.id },
-  });
-  expect(registered.status()).toBe(201);
-  // The onboarding run restores the flow screen on "/": the brand link of the account page leads home.
-  await page.goto("/account");
-  // Click only once the cabinet is drawn: while "Загружаем…" shows, the brand link is a plain
-  // link, and a full reload of "/" lands on the restored onboarding result instead of home.
-  await expect(page.getByRole("heading", { name: "Мои статьи" })).toBeVisible();
-  await page.getByRole("link", { name: /English for Developers/ }).click();
+  await createAccount(page.request, uniqueName("rv"));
+  await page.goto("/");
   await expect(page.getByRole("heading", { name: /Читайте документацию/ })).toBeVisible();
 }
 

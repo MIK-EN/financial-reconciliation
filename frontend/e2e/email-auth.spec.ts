@@ -69,24 +69,6 @@ test("register by email, log out and sign in with the address", async ({ page })
   await expect(page).toHaveURL(/\/account$/);
 });
 
-test("a finished result is saved to the new email account", async ({ page }) => {
-  const email = address("result");
-  await page.goto("/");
-  await page.getByRole("button", { name: "Подобрать сложность" }).first().click();
-  for (const word of ["file", "create", "new"]) {
-    await page.getByRole("button", { name: word, exact: true }).first().click();
-  }
-  await page.getByRole("button", { name: "Продолжить" }).click();
-  await page.getByRole("button", { name: "Все слова знакомы" }).click();
-  await page.getByRole("button", { name: "Сохранить результат" }).click();
-  await submitRegistration(page, email);
-  await confirm(page, await codeFor(page, email));
-
-  await expect(page).toHaveURL(/\/account$/);
-  await page.getByRole("button", { name: "Посмотреть результат" }).click();
-  await expect(page.getByText(`Результат сохранён в аккаунте ${email}`)).toBeVisible();
-});
-
 test("the code step survives a reload and explains a wrong or expired code", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 740 });
   const email = address("code");
@@ -182,7 +164,7 @@ test("a cancelled sign-up does not come back after a reload", async ({ page }) =
   await expect(page.getByRole("heading", { name: "Подтвердите почту" })).toHaveCount(0);
 });
 
-test("saving a result still offers Telegram, and a wrong code frames the cells", async ({
+test("sign-up still offers Telegram, and a wrong code frames the cells", async ({
   page,
 }) => {
   await page.route("**/api/v1/auth/telegram/nonce", (route) =>
