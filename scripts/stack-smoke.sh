@@ -102,6 +102,13 @@ asset=$(grep -oE '/assets/[A-Za-z0-9._-]+\.js' "$WORKDIR/body" | head -n 1 || tr
 
 expect_status "$asset" 200
 
+# The CSP blocks fonts inlined as data: URLs, so the build must not inline any.
+expect_status / 200
+style=$(grep -oE '/assets/[A-Za-z0-9._-]+\.css' "$WORKDIR/body" | head -n 1 || true)
+[ -n "$style" ] || fail "/: no /assets/*.css reference in index.html"
+expect_status "$style" 200
+if grep -q 'data:font' "$WORKDIR/body"; then fail "$style: a font is inlined, the CSP blocks it"; fi
+
 # An import through nginx, the API, Redis and the worker. A loopback address is
 # refused by the worker itself, so the check needs no network.
 echo "stack-smoke: import by link"
