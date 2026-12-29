@@ -12,7 +12,7 @@ from english_for_developers.api.article_json import article_json, derive_title, 
 from english_for_developers.api.auth import current_user_id, mutation_user_id
 from english_for_developers.api.dependencies import get_db, get_now, get_settings
 from english_for_developers.api.errors import ApiError
-from english_for_developers.reader import dictionary_cache, words
+from english_for_developers.reader import dictionary_cache, sm2, words
 from english_for_developers.reader.text import TRUNCATE_BYTES, tokenize
 from english_for_developers.settings import Settings
 from english_for_developers.storage.models import Document, UserWord
@@ -82,10 +82,10 @@ def _document_json(document: Document) -> dict[str, object]:
 
 def _next_intervals(word: UserWord, now: datetime) -> dict[str, dict[str, int]]:
     """Per rating, the wait the same `schedule()` would give now: `{"minutes": n}` or `{"days": n}`."""
-    card = words.Card(word.ease, word.interval_days, word.repetitions)
+    card = sm2.Card(word.ease, word.interval_days, word.repetitions)
     result: dict[str, dict[str, int]] = {}
-    for rating in words.Rating:
-        wait = words.schedule(card, rating, now)[1] - now
+    for rating in sm2.Rating:
+        wait = sm2.schedule(card, rating, now)[1] - now
         result[str(int(rating))] = (
             {"days": wait.days}
             if wait >= timedelta(days=1)
@@ -312,7 +312,7 @@ def review_word(
     user_id = mutation_user_id(db, request, settings, now, origin, csrf_token)
     try:
         word = words.review_word(
-            db, user_id, word_id, words.Rating(body.rating), body.expected_review_count, now
+            db, user_id, word_id, sm2.Rating(body.rating), body.expected_review_count, now
         )
     except words.NotFound as exc:
         raise ApiError(404, "word_not_found", "Слово не найдено") from exc

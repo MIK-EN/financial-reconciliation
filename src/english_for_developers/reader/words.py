@@ -1,4 +1,4 @@
-"""Статьи читателя, личный банк слов и повторение по SM-2.
+"""Статьи читателя, личный банк слов и оценка карточек (расписание — `sm2`).
 
 Все функции работают в транзакции вызывающего и не делают commit. Чужой или
 отсутствующий ресурс — `NotFound` (API отвечает 404, не выдавая, что он есть).
@@ -7,25 +7,21 @@
 from __future__ import annotations
 
 import hashlib
-import math
-from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime
 from decimal import Decimal
-from enum import IntEnum
-from uuid import UUID, uuid4
+from uuid import UUID, uuid4, uuid5
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session, defer
 
+from english_for_developers.accounts.activity import record_event
+from english_for_developers.reader.sm2 import Card, Rating, schedule
 from english_for_developers.storage.models import Document, User, UserWord, WordOccurrence
 
 MAX_DOCUMENTS = 100
 MAX_TEXT_BYTES = 256 * 1024
-MIN_EASE = Decimal("1.30")
-MAX_EASE = Decimal("3.50")
-MAX_INTERVAL_DAYS = 36500
 MAX_LEMMA_LENGTH = 64
 MAX_URL_LENGTH = 2048
 MAX_PARAGRAPH = 100_000
@@ -42,54 +38,6 @@ class DocumentLimit(Exception):
 
 class StaleReview(Exception):
     """Слово уже оценили: `expected_review_count` устарел."""
-
-
-class Rating(IntEnum):
-    AGAIN = 1
-    HARD = 2
-    GOOD = 3
-    EASY = 4
-
-
-@dataclass(frozen=True, slots=True)
-class Card:
-    ease: Decimal
-    interval_days: int
-    repetitions: int
-
-
-_FIRST_INTERVAL = {Rating.HARD: 1, Rating.GOOD: 3, Rating.EASY: 6}
-_RETRY_DELAY = timedelta(minutes=1)
-
-
-def _half_up(value: float) -> int:
-    return math.floor(value + 0.5)
-
-
-def schedule(card: Card, rating: Rating, now: datetime) -> tuple[Card, datetime]:
-    """Чистый SM-2: новая карточка и срок следующего показа. Первые интервалы 1/3/6 дней.
-
-    Интервал ограничен 100 годами, ease — диапазоном 1.30–3.50.
-    """
-    rating = Rating(rating)
-    if rating is Rating.AGAIN:
-        ease = max(MIN_EASE, card.ease - Decimal("0.20"))
-        return Card(ease, 0, 0), now + _RETRY_DELAY
-    if card.repetitions == 0:
-        days = _FIRST_INTERVAL[rating]
-        ease = card.ease
-    elif rating is Rating.HARD:
-        days = max(card.interval_days + 1, _half_up(card.interval_days * 1.2))
-        ease = card.ease - Decimal("0.15")
-    elif rating is Rating.GOOD:
-        days = max(card.interval_days + 1, _half_up(card.interval_days * float(card.ease)))
-        ease = card.ease
-    else:
-        days = max(card.interval_days + 1, _half_up(card.interval_days * float(card.ease) * 1.3))
-        ease = card.ease + Decimal("0.15")
-    ease = min(MAX_EASE, max(MIN_EASE, ease))
-    days = min(days, MAX_INTERVAL_DAYS)
-    return Card(ease, days, card.repetitions + 1), now + timedelta(days=days)
 
 
 def _lock_user(db: Session, user_id: UUID) -> None:
@@ -216,6 +164,7 @@ def save_word(
         .where(UserWord.user_id == user_id, UserWord.lemma == lemma)
         .execution_options(populate_existing=True)
     ).one()
+    record_event(db, user_id, "word_saved", word.id, now)
     sentence = sentence.strip()
     if sentence and not _has_occurrence(db, word.id, document_id):
         db.add(
@@ -311,6 +260,9 @@ def review_word(
     now: datetime,
 ) -> UserWord:
     """Оценка под блокировкой строки; устаревший `review_count` — `StaleReview`."""
+    # Пользователь, потом слово — как в `save_word`: событие активности ссылается на
+    # `users`, и обратный порядок даёт deadlock.
+    _lock_user(db, user_id)
     word = _owned_word(db, user_id, word_id, lock=True)
     if word.review_count != expected_review_count:
         raise StaleReview
@@ -320,6 +272,8 @@ def review_word(
         card.interval_days,
         card.repetitions,
     )
+    attempt = uuid5(word.id, str(word.review_count))
+    record_event(db, user_id, "word_reviewed", attempt, now)
     word.due_at = due
     word.review_count += 1
     word.updated_at = now
