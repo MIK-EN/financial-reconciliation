@@ -1,7 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import { createAccount, uniqueName } from "./account-api-helper";
 
-const landingHeading = (page: Page) => page.getByRole("heading", { name: /Читайте документацию/ });
+const landingHeading = (page: Page) => page.getByRole("heading", { name: /Английские статьи/ });
 const logo = (page: Page) =>
   page.getByRole("banner").getByRole("link", { name: "English for Developers", exact: true });
 const landingLogin = (page: Page) =>

@@ -1,0 +1,133 @@
+/* The home page. Loaded before styles.css: overrides of the shared text styles need two classes. */
+.nav-wrap {
+  position: sticky;
+  top: 16px;
+  z-index: 10;
+  display: flex;
+  justify-content: center;
+  padding: 0 16px;
+}
+
+.nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--veil-line);
+  border-radius: 16px;
+  background: var(--veil-bg);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+
+.nav .brand {
+  padding: 4px 12px 4px 4px;
+}
+
+.nav-link {
+  padding: 8px 12px;
+  border-radius: 8px;
+  color: var(--muted);
+  text-decoration: none;
+  transition: background-color 300ms var(--ease), color 300ms var(--ease);
+}
+
+.nav-link:hover {
+  color: var(--ink);
+  background: var(--surface-hover);
+}
+
+.container {
+  width: 100%;
+  max-width: 1216px;
+  margin: 0 auto;
+  padding: 0 48px;
+}
+
+.section {
+  padding: 96px 0;
+}
+
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 520px);
+  gap: 64px;
+  align-items: center;
+}
+
+.hero-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  align-items: flex-start;
+}
+
+.hero-copy > h1,
+.hero-copy > .body-7 {
+  max-width: 680px;
+}
+
+/* Lines are taller than the marker, so it never reaches the neighbouring ones. */
+.hero .hero-title {
+  line-height: 72px;
+  background: linear-gradient(90deg, var(--black), var(--ink-soft));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+#hero-title:focus { outline: none; }
+
+.hero-mark {
+  display: inline-block;
+  padding: 0 4px;
+  border-radius: 4px;
+  line-height: 1.1;
+  white-space: nowrap;
+  color: var(--ink);
+  background: var(--marker);
+}
+
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 16px;
+  padding-top: 32px;
+  padding-bottom: 48px;
+  border: 1px solid var(--line);
+  border-width: 1px 0 0;
+}
+
+@media (max-width: 1024px) {
+  .hero { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 720px) {
+  .container { padding: 0 16px; }
+  .section { padding: 64px 0; }
+  #top.section { padding: 24px 0 48px; }
+  #top .hero { gap: 24px; }
+  #top .hero-copy { gap: 12px; }
+  .hero .hero-title { font-size: 28px; line-height: 38px; }
+  .nav-login-suffix { display: none; }
+}
+
+/* The header with «Кабинет / Выйти» does not fit a phone with the brand name in view. */
+@media (max-width: 520px) {
+  .brand-name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  .nav .brand { padding: 4px; }
+}
+
+/* The signed-in header on a 320 px phone. */
+@media (max-width: 360px) {
+  .nav { gap: 2px; padding: 4px; }
+}

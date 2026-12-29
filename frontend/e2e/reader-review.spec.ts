@@ -286,7 +286,7 @@ test("nothing saved yet: an invitation and a link home", async ({ page }) => {
   await reviewButton(page).click();
   await expect(page.getByText("Здесь появятся слова из ваших статей")).toBeVisible();
   await page.getByRole("link", { name: "Прочитать статью" }).click();
-  await expect(page.getByRole("heading", { name: /Читайте документацию/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Английские статьи/ })).toBeVisible();
 });
 
 test("nothing is due: «На сегодня всё» and the number of words that wait for their time", async ({ page }) => {
@@ -442,7 +442,7 @@ test("the due line shows only to a signed-in user with something due", async ({ 
   // Words are due for the mocked user, but a guest has no session: the line must not even ask.
   await mockReview(page, { due: [DEPLOY], signedIn: false });
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: /Читайте документацию/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Английские статьи/ })).toBeVisible();
   await expect(page.getByText(/На сегодня:/)).toHaveCount(0);
 });
 
@@ -452,7 +452,7 @@ test("a signed-in user with nothing due sees no line", async ({ page }) => {
   await page.goto("/");
   await listed;
   await settle(page);
-  await expect(page.getByRole("heading", { name: /Читайте документацию/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Английские статьи/ })).toBeVisible();
   await expect(page.getByText(/На сегодня:/)).toHaveCount(0);
 });
 
@@ -462,7 +462,7 @@ test("a signed-in user with nothing due sees no line", async ({ page }) => {
 async function signUp(page: Page): Promise<void> {
   await createAccount(page.request, uniqueName("rv"));
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: /Читайте документацию/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Английские статьи/ })).toBeVisible();
 }
 
 async function readText(page: Page, text: string) {
@@ -512,7 +512,7 @@ test("end to end on the real backend: save a word, «На сегодня: 1», r
   await page.getByRole("button", { name: "На главную" }).click();
   await home;
   await settle(page);
-  await expect(page.getByRole("heading", { name: /Читайте документацию/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Английские статьи/ })).toBeVisible();
   await expect(page.getByText(/На сегодня:/)).toHaveCount(0);
 });
 
@@ -610,7 +610,7 @@ test("a reload of the review screen stays on it, with the article filter", async
   // A guest has nothing to review: the same address leads to the home page.
   await page.context().clearCookies();
   await page.reload();
-  await expect(page.getByRole("heading", { name: /Читайте документацию/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Английские статьи/ })).toBeVisible();
 });
 
 test("a guest sees no end-of-article block even when the lists would answer", async ({ page }) => {
@@ -659,7 +659,7 @@ test("Space on a focused «На главную» presses it instead of showing t
   await openReview(page);
   await page.getByRole("button", { name: "На главную" }).focus();
   await page.keyboard.press("Space");
-  await expect(page.getByRole("heading", { name: /Читайте документацию/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Английские статьи/ })).toBeVisible();
 });
 
 // The highlighted form (unit) -------------------------------------------------
