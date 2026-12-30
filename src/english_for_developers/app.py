@@ -23,6 +23,7 @@ from english_for_developers.api.profile_routes import router as profile_router
 from english_for_developers.api.reader_routes import router as reader_router
 from english_for_developers.api.registration_routes import router as registration_router
 from english_for_developers.api.request_logging import configure_request_logging, log_request
+from english_for_developers.api.teacher_students_routes import router as teacher_students_router
 from english_for_developers.api.textbook_routes import router as textbook_router
 from english_for_developers.api.trainer_routes import router as trainer_router
 from english_for_developers.email_settings import EmailSettings
@@ -193,6 +194,7 @@ def create_app() -> FastAPI:
     app.include_router(account_router)
     app.include_router(account_email_router)
     app.include_router(profile_router)
+    app.include_router(teacher_students_router)
     app.include_router(auth_router)
     app.include_router(registration_router)
     app.include_router(password_router)

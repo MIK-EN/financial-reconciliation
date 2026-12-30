@@ -59,3 +59,18 @@ def test_an_import_is_limited_and_its_status_has_a_wider_zone() -> None:
     assert status is not None
     assert "limit_req zone=import_status_zone" in status.group(1)
     assert "$binary_remote_addr zone=import_status_zone:10m rate=120r/m;" in CONFIG
+
+
+def test_adding_a_student_by_code_is_limited_but_the_list_is_not() -> None:
+    path = "/api/v1/account/teacher/students"
+    block = _location(path)
+    assert "limit_req zone=code_zone burst=5 nodelay;" in block
+    # The same exact location serves the list: the zone key is empty for GET.
+    assert "limit_req_zone $post_limit_key zone=code_zone:10m rate=10r/m;" in CONFIG
+    assert re.search(r'map \$request_method \$post_limit_key \{\s*default "";\s*POST ', CONFIG)
+    assert path in create_app().openapi()["paths"]
+    api = re.search(r"location /api/ \{(.*?)\n    \}", CONFIG, re.DOTALL)
+    assert api is not None
+    directives = [line.strip() for line in api.group(1).splitlines() if line.strip()]
+    for directive in directives:
+        assert directive.startswith("#") or directive in block

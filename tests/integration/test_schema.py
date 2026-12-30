@@ -6,7 +6,7 @@ from sqlalchemy import inspect, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from english_for_developers.storage import email_models  # noqa: F401
+from english_for_developers.storage import email_models, mentor_models  # noqa: F401
 from english_for_developers.storage.models import (
     Base,
     BrowserSession,
@@ -39,6 +39,7 @@ EXPECTED_TABLES = {
     "pending_emails",
     "pending_registrations",
     "security_events",
+    "teacher_students",
     "textbook_releases",
     "users",
 }
