@@ -11,6 +11,18 @@ export interface Student {
   display_name: string;
 }
 
+export interface LessonLink {
+  id: string;
+  title: string;
+  url: string;
+}
+
+export interface TeacherLessons {
+  teacher_name: string | null;
+  call: LessonLink | null;
+  boards: LessonLink[];
+}
+
 /** The server's DISPLAY_NAME_MAX. */
 export const NAME_MAX = 80;
 
@@ -25,6 +37,8 @@ export function send<T>(path: string, csrfToken: string, method: string, body?: 
 }
 
 export const getProfile = () => accountRequest<Profile>("profile");
+export const listLessons = async () =>
+  (await accountRequest<{ teachers: TeacherLessons[] }>("learning")).teachers;
 export const listStudents = async () => (await accountRequest<{ students: Student[] }>(STUDENTS)).students;
 export const addStudent = (csrfToken: string, code: string, name: string) =>
   send<Student>(STUDENTS, csrfToken, "POST", { code, display_name: name });

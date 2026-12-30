@@ -11,15 +11,16 @@ export const STUDENTS = "**/api/v1/account/teacher/students";
 export const status = (page: Page, text: string) => page.getByRole("status").filter({ hasText: text });
 
 /** The only way to get the role: the server command, on the test database alone. */
-function grantTeacher(username: string) {
+export function grantTeacher(username: string, name?: string) {
   execSync(
     "if [ -f ./.env ]; then set -a; . ./.env; set +a; fi; " +
       ': "${TEST_DATABASE_URL:?TEST_DATABASE_URL must point to a *_test database}"; ' +
       'case "$TEST_DATABASE_URL" in *_test) ;; ' +
       '*) echo "Refusing to run E2E: TEST_DATABASE_URL must end with _test" >&2; exit 1;; esac; ' +
       'DATABASE_URL="$TEST_DATABASE_URL" uv run --locked python -m english_for_developers.cli ' +
-      'users teacher grant --username "$E2E_TEACHER"',
-    { cwd: "..", env: { ...process.env, E2E_TEACHER: username }, stdio: "pipe" },
+      'users teacher grant --username "$E2E_TEACHER"' +
+      (name === undefined ? "" : ' --name "$E2E_TEACHER_NAME"'),
+    { cwd: "..", env: { ...process.env, E2E_TEACHER: username, E2E_TEACHER_NAME: name }, stdio: "pipe" },
   );
 }
 

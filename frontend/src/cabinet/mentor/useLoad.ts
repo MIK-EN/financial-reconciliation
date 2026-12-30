@@ -61,6 +61,7 @@ export function useLoad<T>(load: () => Promise<T>, onExpired: () => void) {
         // Something changed on the screen meanwhile: ask again rather than bring it back.
         if (revision.current !== asked) return refresh();
         setData(value);
+        setFailure(null);
       },
       (caught: unknown) => alive() && sessionEnded(caught) && latest.current.onExpired(),
     );

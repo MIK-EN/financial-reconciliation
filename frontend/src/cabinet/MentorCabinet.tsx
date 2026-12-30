@@ -5,7 +5,7 @@ import { CabinetNav } from "./CabinetNav";
 import { MentorSection } from "./mentor/MentorSection";
 import "../components/account.css";
 
-/** The cabinet of a student or a teacher: lessons, boards and cards will appear here. */
+/** The cabinet of a student or a teacher. */
 export function MentorCabinet({
   account,
   busy,
