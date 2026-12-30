@@ -11,7 +11,7 @@ export interface AccountStats {
   days: { date: string; count: number }[];
 }
 
-async function accountRequest<T>(path: string, init?: RequestInit): Promise<T> {
+export async function accountRequest<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`/api/v1/account/${path}`, {
     credentials: "same-origin",
     ...init,

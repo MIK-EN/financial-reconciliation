@@ -2,9 +2,10 @@ import { AddEmail } from "../auth/AddEmail";
 import { FlowShell } from "../components/FlowShell";
 import type { AccountContext } from "../types";
 import { CabinetNav } from "./CabinetNav";
+import { MentorSection } from "./mentor/MentorSection";
 import "../components/account.css";
 
-/** The student's cabinet: lessons, boards and cards will appear here. It asks the server for nothing. */
+/** The cabinet of a student or a teacher: lessons, boards and cards will appear here. */
 export function MentorCabinet({
   account,
   busy,
@@ -40,6 +41,7 @@ export function MentorCabinet({
             onExpired={onExpired}
           />
         )}
+        <MentorSection key={account.user_id} csrfToken={account.csrf_token} onExpired={onExpired} />
         <p className="body-6 muted">Здесь появятся занятия, доски и карточки.</p>
       </div>
     </FlowShell>

@@ -63,7 +63,8 @@ test("a signed-in user goes to the cabinet from the home page", async ({ page })
 
   await expect(page).toHaveURL(/\/account$/);
   await expect(page.getByRole("heading", { name: "Личный кабинет" })).toBeVisible();
-  expect(new Set(paths)).toEqual(new Set(["/api/v1/context"]));
+  await expect(page.getByRole("heading", { name: "Ваш код ученика" })).toBeVisible();
+  expect(new Set(paths)).toEqual(new Set(["/api/v1/context", "/api/v1/account/profile"]));
 });
 
 for (const address of ["/trainer", "/review", `/read/${DOCUMENT}`]) {
@@ -102,7 +103,7 @@ test("going back to a hidden address opens the home page", async ({ page }) => {
   }
 });
 
-test("the cabinet keeps the email, the sign-out and a note, and asks for nothing else", async ({ page }) => {
+test("the cabinet keeps the email, the code and the sign-out, and asks only for the profile", async ({ page }) => {
   await signUp(page);
   // This server runs without email sign-in: only the offer itself is needed here.
   await page.route("**/api/v1/context", async (route) => {
@@ -113,10 +114,10 @@ test("the cabinet keeps the email, the sign-out and a note, and asks for nothing
   await page.goto("/account?cards=textbook");
 
   await expect(page.getByRole("heading", { name: "Личный кабинет" })).toBeVisible();
-  await expect(page.getByRole("heading")).toHaveText(["Личный кабинет", "Добавьте почту"]);
+  await expect(page.getByRole("heading")).toHaveText(["Личный кабинет", "Добавьте почту", "Ваш код ученика"]);
   await expect(page.getByText("Здесь появятся занятия, доски и карточки.")).toBeVisible();
   await expect(page.getByRole("link", { name: /тренажёр/i })).toHaveCount(0);
-  expect(new Set(paths)).toEqual(new Set(["/api/v1/context"]));
+  expect(new Set(paths)).toEqual(new Set(["/api/v1/context", "/api/v1/account/profile"]));
 
   await page.getByRole("button", { name: "Выйти" }).click();
   await expectHome(page);
@@ -135,6 +136,6 @@ test("at 375 px the home page and the cabinet do not scroll sideways", async ({ 
   await expect(main(page).getByRole("link", { name: "Перейти в кабинет" })).toBeVisible();
   expect(await scrollWidth(page)).toBe(375);
   await page.goto("/account");
-  await expect(page.getByRole("heading", { name: "Личный кабинет" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Скопировать" })).toBeVisible();
   expect(await scrollWidth(page)).toBe(375);
 });
