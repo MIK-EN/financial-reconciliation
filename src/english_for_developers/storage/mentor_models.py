@@ -9,6 +9,7 @@ from sqlalchemy import (
     ForeignKey,
     ForeignKeyConstraint,
     Index,
+    Integer,
     String,
     UniqueConstraint,
     text,
@@ -21,6 +22,8 @@ from english_for_developers.storage.models import Base
 
 DISPLAY_NAME_MAX = 80
 LINK_TITLE_MAX = 80
+SET_TITLE_MAX = 80
+CARD_TEXT_MAX = 200
 
 
 class TeacherStudent(Base):
@@ -91,3 +94,55 @@ class LinkStudent(Base):
     teacher_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
     student_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), primary_key=True)
     kind: Mapped[str] = mapped_column(String(8), nullable=False)
+
+
+class CardSet(Base):
+    """A block of cards of a teacher."""
+
+    __tablename__ = "card_sets"
+    __table_args__ = (UniqueConstraint("id", "teacher_id"),)
+
+    id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), primary_key=True)
+    teacher_id: Mapped[UUID] = mapped_column(
+        PostgreSQLUUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), index=True
+    )
+    title: Mapped[str] = mapped_column(String(SET_TITLE_MAX), nullable=False)
+    # Grows with every change of the cards: the student's progress is keyed by it.
+    revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class Card(Base):
+    __tablename__ = "cards"
+    __table_args__ = (Index("uq_cards_set_id_front", "set_id", text("lower(front)"), unique=True),)
+
+    id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), primary_key=True)
+    set_id: Mapped[UUID] = mapped_column(
+        PostgreSQLUUID(as_uuid=True), ForeignKey("card_sets.id", ondelete="CASCADE")
+    )
+    front: Mapped[str] = mapped_column(String(CARD_TEXT_MAX), nullable=False)
+    back: Mapped[str] = mapped_column(String(CARD_TEXT_MAX), nullable=False)
+    position: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
+class CardSetStudent(Base):
+    """A card set assigned to one student of its teacher."""
+
+    __tablename__ = "card_set_students"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["set_id", "teacher_id"],
+            ["card_sets.id", "card_sets.teacher_id"],
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["teacher_id", "student_id"],
+            ["teacher_students.teacher_id", "teacher_students.student_id"],
+            ondelete="CASCADE",
+        ),
+        Index("ix_card_set_students_teacher_id", "teacher_id", "student_id"),
+    )
+
+    set_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), primary_key=True)
+    teacher_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), nullable=False)
+    student_id: Mapped[UUID] = mapped_column(PostgreSQLUUID(as_uuid=True), primary_key=True)

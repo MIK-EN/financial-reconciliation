@@ -42,6 +42,9 @@ EXPECTED_TABLES = {
     "teacher_students",
     "links",
     "link_students",
+    "card_sets",
+    "cards",
+    "card_set_students",
     "textbook_releases",
     "users",
 }
