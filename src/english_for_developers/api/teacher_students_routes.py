@@ -29,7 +29,7 @@ MAX_STUDENTS = 100
 router = APIRouter(prefix="/api/v1/account/teacher/students", tags=["teacher"])
 
 
-def _printable(value: str) -> str:
+def printable(value: str) -> str:
     # Cs: a lone surrogate cannot be stored either.
     if any(unicodedata.category(char) in {"Cc", "Cs"} for char in value):
         raise ValueError("control characters are not allowed")
@@ -39,7 +39,7 @@ def _printable(value: str) -> str:
 DisplayName = Annotated[
     str,
     StringConstraints(strip_whitespace=True, min_length=1, max_length=DISPLAY_NAME_MAX),
-    AfterValidator(_printable),
+    AfterValidator(printable),
 ]
 
 
@@ -177,5 +177,5 @@ def remove_student(
 ) -> None:
     with db.begin():
         teacher_id = mutation_user_id(db, request, settings, now, origin, csrf_token)
-        require_teacher(db, teacher_id)
+        require_teacher(db, teacher_id, lock=True)
         db.delete(_own_student(db, teacher_id, student_id))
