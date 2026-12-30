@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { Skeleton } from "../states";
+import { CardSets } from "./CardSets";
 import { getProfile, type Student } from "./api";
 import { canTakeFocus } from "./focus";
 import { Links } from "./Links";
@@ -33,6 +34,7 @@ export function MentorSection({ csrfToken, onExpired }: { csrfToken: string; onE
           <Students csrfToken={csrfToken} onExpired={onExpired} onList={setStudents} />
           <Links kind="board" students={students} csrfToken={csrfToken} onExpired={onExpired} />
           <Links kind="call" students={students} csrfToken={csrfToken} onExpired={onExpired} />
+          <CardSets students={students} csrfToken={csrfToken} onExpired={onExpired} />
         </div>
       ) : (
         <div className="stack-16">

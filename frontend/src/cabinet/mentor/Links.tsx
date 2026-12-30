@@ -1,14 +1,31 @@
-import { useEffect, useRef, useState } from "react";
-
 import { Skeleton } from "../states";
 import type { Student } from "./api";
 import { ROLE_REVOKED } from "./errors";
-import { canTakeFocus } from "./focus";
-import { LABELS, LinkForm } from "./LinkForm";
-import { LinkRow } from "./LinkRow";
-import { createLink, type LinkKind, listLinks, type TeacherLink } from "./linksApi";
+import { FieldsForm } from "./FieldsForm";
+import { AssignedNames, ItemRow } from "./ItemRow";
+import {
+  assignLink,
+  createLink,
+  deleteLink,
+  type LinkKind,
+  listLinks,
+  TITLE_MAX,
+  type TeacherLink,
+  updateLink,
+  URL_MAX,
+} from "./linksApi";
 import { LoadFailed } from "./LoadFailed";
 import { useLoad } from "./useLoad";
+import { useSection } from "./useSection";
+
+const fields = (title: string, url: string) => [
+  { label: title, max: TITLE_MAX, empty: "Введите название." },
+  { label: url, max: URL_MAX, empty: "Нужна ссылка, начинающаяся с https://.", url: true as const },
+];
+const FIELDS = {
+  board: { inputs: fields("Название доски", "Ссылка на доску"), add: "Добавить доску" },
+  call: { inputs: fields("Название звонка", "Ссылка на звонок"), add: "Добавить ссылку" },
+};
 
 const TEXTS = {
   board: {
@@ -42,29 +59,8 @@ export function Links({
 }) {
   const texts = TEXTS[kind];
   const { data, setData, failure, retrying, recovered, retry, refresh } = useLoad(listLinks, onExpired);
-  const [notice, setNotice] = useState("");
-  const [removals, setRemovals] = useState(0);
-  const title = useRef<HTMLHeadingElement>(null);
+  const { title, notice, setNotice, removed } = useSection(students, refresh, recovered, texts.loaded);
   const links = data?.filter((link) => link.kind === kind);
-
-  // The server drops the assignments of a removed student: read the links again.
-  const ids = students?.map((student) => student.student_id).sort().join() ?? null;
-  const seen = useRef(ids);
-  useEffect(() => {
-    if (ids === null) return;
-    if (seen.current !== null && seen.current !== ids) refresh();
-    seen.current = ids;
-  }, [ids]);
-
-  useEffect(() => {
-    if (removals > 0 && canTakeFocus(null)) title.current?.focus();
-  }, [removals]);
-
-  useEffect(() => {
-    if (recovered === 0) return;
-    setNotice(texts.loaded);
-    if (canTakeFocus(null)) title.current?.focus();
-  }, [recovered]);
 
   const update = (change: (links: TeacherLink[]) => TeacherLink[]) =>
     setData((current) => current && change(current));
@@ -96,31 +92,74 @@ export function Links({
             <p className="body-6 muted">{texts.empty}</p>
           ) : (
             <ul className="mentor-list" aria-label={texts.list}>
-              {links.map((link) => (
-                <LinkRow
-                  key={link.id}
-                  link={link}
-                  students={students}
-                  csrfToken={csrfToken}
-                  onExpired={onExpired}
-                  onStart={() => setNotice("")}
-                  onChanged={changed}
-                  onOutdated={refresh}
-                  onRemoved={(message) => {
-                    update((all) => all.filter((item) => item.id !== link.id));
-                    setNotice(message);
-                    setRemovals((count) => count + 1);
-                  }}
-                />
-              ))}
+              {links.map((link) => {
+                const gone = () => {
+                  update((all) => all.filter((item) => item.id !== link.id));
+                  removed("Этой ссылки уже нет в списке.");
+                };
+                return (
+                  <ItemRow
+                    key={link.id}
+                    name={link.title}
+                    onStart={() => setNotice("")}
+                    onExpired={onExpired}
+                    onGone={gone}
+                    onDelete={async () => {
+                      await deleteLink(csrfToken, link.id);
+                      update((all) => all.filter((item) => item.id !== link.id));
+                      removed(`Удалено: «${link.title}».`);
+                    }}
+                    view={
+                      <div className="mentor-name">
+                        <p className="title-3">{link.title}</p>
+                        <a className="body-6" href={link.url} target="_blank" rel="noopener noreferrer">
+                          {link.url}
+                        </a>
+                        <AssignedNames students={students} ids={link.student_ids} />
+                      </div>
+                    }
+                    edit={(close) => (
+                      <FieldsForm
+                        fields={FIELDS[link.kind].inputs}
+                        initial={[link.title, link.url]}
+                        onCancel={close}
+                        onGone={gone}
+                        onExpired={onExpired}
+                        onSend={async ([name, url], opened) => {
+                          const changes = {
+                            ...(name === opened[0] ? {} : { title: name }),
+                            ...(url === opened[1] ? {} : { url }),
+                          };
+                          if (Object.keys(changes).length > 0) {
+                            changed(await updateLink(csrfToken, link.id, changes), `Сохранено: «${name}».`, false);
+                          }
+                          close();
+                        }}
+                      />
+                    )}
+                    assign={{
+                      ids: link.student_ids,
+                      students,
+                      onOpen: refresh,
+                      fresh: async () => (await listLinks()).find((item) => item.id === link.id)?.student_ids,
+                      save: async (chosen) => {
+                        const saved = await assignLink(csrfToken, link.id, chosen);
+                        const done = chosen.length > 0 ? "Ученики назначены" : "Назначения сняты";
+                        changed(saved, `${done}: «${saved.title}».`, true);
+                      },
+                    }}
+                  />
+                );
+              })}
             </ul>
           )}
-          <LinkForm
-            labels={LABELS[kind]}
+          <FieldsForm
+            fields={FIELDS[kind].inputs}
+            addLabel={FIELDS[kind].add}
             onStart={() => setNotice("")}
             onExpired={onExpired}
-            onSend={async (name, url) => {
-              const link = await createLink(csrfToken, kind, name, url).catch((caught: unknown) => {
+            onSend={async ([name, url]) => {
+              const link = await createLink(csrfToken, kind, name!, url!).catch((caught: unknown) => {
                 // The answer may be lost after the link was stored: show it, or it gets added twice.
                 if (caught instanceof TypeError) refresh();
                 throw caught;

@@ -27,6 +27,17 @@
   padding: 12px 0;
   border-bottom: 1px solid var(--line);
 }
+.mentor-below {
+  display: contents;
+}
+.mentor-panel {
+  flex-basis: 100%;
+  min-width: 0;
+}
+.mentor-cards {
+  padding-left: 12px;
+  border-left: 2px solid var(--line);
+}
 .mentor-row form {
   flex: 1;
   min-width: 0;
