@@ -4,8 +4,15 @@ import { errorCode, sessionEnded } from "./api";
 import { linkErrorMessage } from "./linksApi";
 import { useAlive } from "./useAlive";
 
-/** One request at a time from a form of the links; `onGone` when the link no longer exists. */
-export function useAction(onExpired: () => void, fail: () => void, onGone?: () => void) {
+const GONE = ["link_not_found", "card_set_not_found", "card_not_found"];
+
+/** One request at a time from a form of an item; `onGone` when the item no longer exists. */
+export function useAction(
+  onExpired: () => void,
+  fail: () => void,
+  onGone?: (code?: string) => void,
+  describe = linkErrorMessage,
+) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
@@ -20,8 +27,8 @@ export function useAction(onExpired: () => void, fail: () => void, onGone?: () =
       await action();
     } catch (caught) {
       if (sessionEnded(caught)) return alive() ? onExpired() : undefined;
-      if (onGone && errorCode(caught) === "link_not_found") return onGone();
-      setError(linkErrorMessage(caught));
+      if (onGone && GONE.includes(errorCode(caught) ?? "")) return onGone(errorCode(caught));
+      setError(describe(caught));
       fail();
     } finally {
       sending.current = false;
