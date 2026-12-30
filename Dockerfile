@@ -6,6 +6,9 @@ COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
 
 COPY frontend/ ./
+# "true" brings the hidden features back (frontend/src/features.ts).
+ARG VITE_LEGACY_FEATURES=false
+ENV VITE_LEGACY_FEATURES=$VITE_LEGACY_FEATURES
 RUN npm run build
 
 

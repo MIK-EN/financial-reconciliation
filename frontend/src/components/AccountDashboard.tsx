@@ -6,6 +6,7 @@ import type { AccountContext } from "../types";
 import { FlowShell } from "./FlowShell";
 import { Vocabulary } from "../vocabulary/Vocabulary";
 import { Textbook } from "../textbook/Textbook";
+import { CabinetNav } from "../cabinet/CabinetNav";
 import { CabinetOverview } from "../cabinet/CabinetOverview";
 import { TrainerSummary } from "../cabinet/TrainerSummary";
 import "./account.css";
@@ -65,22 +66,8 @@ export function AccountDashboard({
       cancelled = true;
     };
   }, [account.user_id, attempt]);
-  const header = (
-    <nav aria-label="Аккаунт" className="account-nav">
-      <a href="/account" aria-current="page">
-        Кабинет
-      </a>
-      <button
-        className="btn btn-ghost btn-sm"
-        disabled={busy}
-        onClick={onLogout}
-      >
-        Выйти
-      </button>
-    </nav>
-  );
   return (
-    <FlowShell onHome={onHome} headerAction={header} busy={busy}>
+    <FlowShell onHome={onHome} headerAction={<CabinetNav busy={busy} onLogout={onLogout} />} busy={busy}>
       <div className="account-dashboard">
         {view === null && <>
         <p className="caption-3 muted">

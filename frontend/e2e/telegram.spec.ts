@@ -57,7 +57,7 @@ test("first Telegram login sends the token, nonce and no run, and opens the acco
     await route.fulfill({ status: 204 });
   });
   await page.goto("/");
-  await page.getByRole("button", { name: "Войти через Telegram", exact: true }).click();
+  await page.getByRole("navigation", { name: "Основная навигация" }).getByRole("button", { name: "Войти", exact: true }).click();
   await page.getByRole("button", { name: "Войти через Telegram", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Личный кабинет" })).toBeVisible();
   expect(await page.evaluate(() => (window as any).__telegramOptions)).toEqual({
@@ -74,7 +74,7 @@ test("first Telegram login sends the token, nonce and no run, and opens the acco
   await expect(page.getByRole("heading", { name: "Личный кабинет" })).toBeVisible();
   await page.getByRole("button", { name: "Выйти", exact: true }).click();
   await expect(page.getByRole("navigation", { name: "Основная навигация" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Войти через Telegram" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Основная навигация" }).getByRole("button", { name: "Войти", exact: true })).toBeVisible();
 });
 
 test("closing the Telegram popup leaves the form without an error", async ({
@@ -93,19 +93,17 @@ test("closing the Telegram popup leaves the form without an error", async ({
   await expect(page.getByLabel("Логин")).toBeVisible();
 });
 
-test("desktop landing navigation shows the Telegram sign-in label and icon", async ({
+test("desktop landing navigation shows the sign-in label and icon", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/");
 
   const nav = page.getByRole("navigation", { name: "Основная навигация" });
-  const signIn = nav.getByRole("button", { name: "Войти через Telegram" });
+  const signIn = nav.getByRole("button", { name: "Войти", exact: true });
   await expect(signIn).toHaveCount(1);
   await expect(signIn).toBeVisible();
-  expect((await signIn.innerText()).trim().replace(/\s+/g, " ")).toBe(
-    "Войти через Telegram",
-  );
+  expect((await signIn.innerText()).trim()).toBe("Войти");
   await expect(signIn.locator("svg")).toBeAttached();
 
   const buttonBox = await signIn.boundingBox();
@@ -117,7 +115,7 @@ test("desktop landing navigation shows the Telegram sign-in label and icon", asy
   expect(buttonBox!.x).toBeGreaterThan(trainerBox!.x);
 });
 
-test("phone landing navigation shows a compact Telegram sign-in button", async ({
+test("phone landing navigation shows the sign-in button inside the screen", async ({
   page,
 }) => {
   const width = 375;
@@ -125,7 +123,7 @@ test("phone landing navigation shows a compact Telegram sign-in button", async (
   await page.goto("/");
 
   const nav = page.getByRole("navigation", { name: "Основная навигация" });
-  const signIn = nav.getByRole("button", { name: "Войти через Telegram" });
+  const signIn = nav.getByRole("button", { name: "Войти", exact: true });
   await expect(signIn).toBeVisible();
   const buttonBox = await signIn.boundingBox();
   expect(buttonBox).not.toBeNull();
@@ -143,7 +141,7 @@ test("landing Telegram sign-in opens the login form with Telegram enabled", asyn
   await page.goto("/");
 
   const nav = page.getByRole("navigation", { name: "Основная навигация" });
-  await nav.getByRole("button", { name: "Войти через Telegram" }).click();
+  await nav.getByRole("button", { name: "Войти", exact: true }).click();
 
   await expect(
     page.getByRole("heading", { name: "Войти", exact: true }),
@@ -163,7 +161,7 @@ test("landing Telegram sign-in opens the password form when Telegram is not conf
     page.waitForResponse((response) =>
       response.url().endsWith("/auth/telegram/nonce"),
     ),
-    nav.getByRole("button", { name: "Войти через Telegram" }).click(),
+    nav.getByRole("button", { name: "Войти", exact: true }).click(),
   ]);
 
   expect(nonceResponse.status()).toBe(404);

@@ -1,6 +1,7 @@
 import type { MouseEvent, ReactNode } from "react";
 
 import { PaperPlaneTilt } from "../components/Icons";
+import { legacyFeatures } from "../features";
 
 interface HeaderProps {
   busy: boolean;
@@ -26,23 +27,22 @@ export function Header({ busy, signedIn, accountNavigation, onLogin }: HeaderPro
           </span>
           <span className="brand-name">English for Developers</span>
         </a>
-        <a className="nav-link title-4" href="/trainer">
-          Тренажёр
-        </a>
+        {legacyFeatures ? (
+          <a className="nav-link title-4" href="/trainer">
+            Тренажёр
+          </a>
+        ) : null}
         {signedIn ? (
           accountNavigation
         ) : (
           <button
             className="btn btn-ghost btn-sm button-sm btn-telegram"
-            aria-label="Войти через Telegram"
             type="button"
             disabled={busy}
             onClick={onLogin}
           >
             <PaperPlaneTilt />
-            <span>
-              Войти<span className="nav-login-suffix"> через Telegram</span>
-            </span>
+            <span>Войти</span>
           </button>
         )}
       </nav>

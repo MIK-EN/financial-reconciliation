@@ -1,9 +1,11 @@
 import { type ReactNode, useEffect } from "react";
 
+import { legacyFeatures } from "../features";
 import type { Extracted } from "../reader/api";
 import { Header } from "./Header";
 import { Hero } from "./Hero";
 import { HowItWorks } from "./HowItWorks";
+import { MentorHome } from "./MentorHome";
 import { Showcase } from "./Showcase";
 import "./landing.css";
 
@@ -13,6 +15,7 @@ interface LandingProps {
   signedIn: boolean;
   accountNavigation?: ReactNode;
   onLogin: () => void;
+  onCabinet: () => void;
   onImported: (article: Extracted) => void;
   /** «На сегодня: N · Повторить» for a signed-in user (DR3). */
   dueLine?: ReactNode;
@@ -26,6 +29,7 @@ export function Landing({
   error,
   signedIn,
   onLogin,
+  onCabinet,
   onImported,
   dueLine,
   focusTitle,
@@ -52,9 +56,21 @@ export function Landing({
       />
 
       <main id="main" tabIndex={-1}>
-        <Hero error={error} onImported={onImported} dueLine={dueLine} />
-        <HowItWorks />
-        <Showcase />
+        {legacyFeatures ? (
+          <>
+            <Hero error={error} onImported={onImported} dueLine={dueLine} />
+            <HowItWorks />
+            <Showcase />
+          </>
+        ) : (
+          <MentorHome
+            busy={busy}
+            error={error}
+            signedIn={signedIn}
+            onLogin={onLogin}
+            onCabinet={onCabinet}
+          />
+        )}
       </main>
 
       <footer className="container">

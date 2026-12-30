@@ -14,8 +14,10 @@ import { FlowShell, LoadingScreen } from "./components/FlowShell";
 import type { TelegramOption } from "./components/AccountForm";
 import { AccountPanel } from "./auth/AccountPanel";
 import { useEmailAuth } from "./auth/useEmailAuth";
+import { MentorCabinet } from "./cabinet/MentorCabinet";
 import { authErrorMessage } from "./auth/errors";
 import { forgetSentAddress } from "./auth/sentAddress";
+import { legacyFeatures } from "./features";
 import { Landing } from "./landing/Landing";
 import type { Extracted } from "./reader/api";
 import { ContinueLine } from "./reader/ContinueLine";
@@ -72,6 +74,7 @@ type Screen = "home" | "account" | "review" | "read";
 
 /** `/read/<id>`: a saved article; the id is in the address so a reload (F5) opens the same one. */
 function readIdFromPath(): string | null {
+  if (!legacyFeatures) return null;
   return /^\/read\/([^/]+)$/.exec(window.location.pathname)?.[1] ?? null;
 }
 
@@ -177,7 +180,7 @@ export function App() {
         return;
       }
       // A reload of the review screen stays on it (its article filter is kept in the history entry).
-      if (window.location.pathname === "/review" && signedIn) {
+      if (legacyFeatures && window.location.pathname === "/review" && signedIn) {
         const documentId: unknown = window.history.state?.documentId;
         setReviewDocument(typeof documentId === "string" ? documentId : null);
         setScreen("review");
@@ -208,8 +211,9 @@ export function App() {
   useEffect(() => {
     function handlePopState(event: PopStateEvent) {
       setError(null);
-      // An old history entry of the retired screens.
-      if (window.location.pathname === "/onboarding") {
+      // An old history entry of the retired screens or of a hidden one.
+      const path = window.location.pathname;
+      if (path === "/onboarding" || (!legacyFeatures && path !== "/" && path !== "/account")) {
         window.history.replaceState({ screen: "home" }, "", "/");
       }
       const readId = readIdFromPath();
@@ -218,7 +222,7 @@ export function App() {
           ? "account"
           : readId !== null && account !== null
             ? "read"
-          : event.state?.screen === "review" && account !== null
+          : legacyFeatures && event.state?.screen === "review" && account !== null
             ? "review"
             : "home";
       if (next === "read") setReadDocument(readId);
@@ -411,8 +415,9 @@ export function App() {
       </nav>
     ) : null;
   if (screen === "account" && account !== null) {
+    const Cabinet = legacyFeatures ? AccountDashboard : MentorCabinet;
     return (
-      <AccountDashboard
+      <Cabinet
         account={account}
         busy={busy}
         error={error}
@@ -503,9 +508,10 @@ export function App() {
       error={error}
       signedIn={account !== null}
       onLogin={openLogin}
+      onCabinet={openAccount}
       onImported={setArticle}
       dueLine={
-        account === null ? null : (
+        account === null || !legacyFeatures ? null : (
           <div className="due-line body-3">
             <ContinueLine csrfToken={account.csrf_token} onOpen={openArticle} />
             <DueLine csrfToken={account.csrf_token} onReview={() => openReview(null)} />

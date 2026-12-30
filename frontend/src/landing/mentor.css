@@ -1,0 +1,37 @@
+/* The home page of a student: the heading with the way in, then three cards. */
+.mentor {
+  display: flex;
+  flex-direction: column;
+  gap: 48px;
+}
+
+.mentor-head {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  align-items: flex-start;
+  max-width: 680px;
+}
+
+/* A link styled as a button. */
+.mentor-head a.btn {
+  text-decoration: none;
+}
+
+.mentor-blocks {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (max-width: 1024px) {
+  .mentor-blocks { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 720px) {
+  .mentor { gap: 32px; }
+  .mentor-head { gap: 16px; }
+}
