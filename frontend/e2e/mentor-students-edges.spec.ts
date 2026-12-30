@@ -173,7 +173,7 @@ test("a revoked role is explained instead of the list", async ({ page }) => {
 });
 
 for (const [url, what, title, done] of [
-  [PROFILE, "кабинет", "Ваш код ученика", "Кабинет загружен."],
+  [PROFILE, "кабинет", "Занятия", "Кабинет загружен."],
   [STUDENTS, "список учеников", "Ученики", "Список учеников загружен."],
 ] as const) {
   test(`a repeated load of ${what} keeps the focus and announces the outcome`, async ({ page }) => {

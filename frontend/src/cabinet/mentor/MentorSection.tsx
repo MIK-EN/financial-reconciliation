@@ -4,6 +4,7 @@ import { Skeleton } from "../states";
 import { getProfile, type Student } from "./api";
 import { canTakeFocus } from "./focus";
 import { Links } from "./Links";
+import { Lessons } from "./Lessons";
 import { LoadFailed } from "./LoadFailed";
 import { StudentCode } from "./StudentCode";
 import { Students } from "./Students";
@@ -35,8 +36,8 @@ export function MentorSection({ csrfToken, onExpired }: { csrfToken: string; onE
         </div>
       ) : (
         <div className="stack-16">
+          <Lessons onExpired={onExpired} />
           <StudentCode code={data.student_code} />
-          <p className="body-6 muted">Здесь появятся занятия, доски и карточки.</p>
         </div>
       )}
       <p className="visually-hidden" role="status">

@@ -10,6 +10,7 @@ const BLOCKS = [
   "Общая доска для занятий всегда под рукой",
   "Получайте карточки для заучивания от преподавателя",
 ];
+const CABINET_PATHS = ["/api/v1/context", "/api/v1/account/profile", "/api/v1/account/learning"];
 const DOCUMENT = "00000000-0000-4000-8000-000000000001";
 
 test.use({ baseURL: ORIGIN });
@@ -64,7 +65,8 @@ test("a signed-in user goes to the cabinet from the home page", async ({ page })
   await expect(page).toHaveURL(/\/account$/);
   await expect(page.getByRole("heading", { name: "Личный кабинет" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Ваш код ученика" })).toBeVisible();
-  expect(new Set(paths)).toEqual(new Set(["/api/v1/context", "/api/v1/account/profile"]));
+  await expect(page.getByText("У вас пока нет преподавателя.")).toBeVisible();
+  expect(new Set(paths)).toEqual(new Set(CABINET_PATHS));
 });
 
 for (const address of ["/trainer", "/review", `/read/${DOCUMENT}`]) {
@@ -103,7 +105,7 @@ test("going back to a hidden address opens the home page", async ({ page }) => {
   }
 });
 
-test("the cabinet keeps the email, the code and the sign-out, and asks only for the profile", async ({ page }) => {
+test("the cabinet keeps the email, the code and the sign-out, and asks only for its own data", async ({ page }) => {
   await signUp(page);
   // This server runs without email sign-in: only the offer itself is needed here.
   await page.route("**/api/v1/context", async (route) => {
@@ -114,10 +116,15 @@ test("the cabinet keeps the email, the code and the sign-out, and asks only for 
   await page.goto("/account?cards=textbook");
 
   await expect(page.getByRole("heading", { name: "Личный кабинет" })).toBeVisible();
-  await expect(page.getByRole("heading")).toHaveText(["Личный кабинет", "Добавьте почту", "Ваш код ученика"]);
-  await expect(page.getByText("Здесь появятся занятия, доски и карточки.")).toBeVisible();
+  await expect(page.getByRole("heading")).toHaveText([
+    "Личный кабинет",
+    "Добавьте почту",
+    "Занятия",
+    "Ваш код ученика",
+  ]);
+  await expect(page.getByText("У вас пока нет преподавателя.")).toBeVisible();
   await expect(page.getByRole("link", { name: /тренажёр/i })).toHaveCount(0);
-  expect(new Set(paths)).toEqual(new Set(["/api/v1/context", "/api/v1/account/profile"]));
+  expect(new Set(paths)).toEqual(new Set(CABINET_PATHS));
 
   await page.getByRole("button", { name: "Выйти" }).click();
   await expectHome(page);
