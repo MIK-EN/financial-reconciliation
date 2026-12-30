@@ -1,0 +1,36 @@
+.mentor-section {
+  min-width: 0;
+}
+.mentor-students {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.mentor-code {
+  letter-spacing: 0.12em;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.mentor-form {
+  max-width: 520px;
+}
+.mentor-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mentor-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.mentor-row form {
+  flex: 1;
+  min-width: 0;
+}
+.mentor-name {
+  min-width: 0;
+}

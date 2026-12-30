@@ -1,0 +1,40 @@
+import { accountRequest } from "../../account-api";
+import { ApiRequestError } from "../../api";
+
+export interface Profile {
+  role: "student" | "teacher";
+  student_code: string;
+}
+
+export interface Student {
+  student_id: string;
+  display_name: string;
+}
+
+/** The server's DISPLAY_NAME_MAX. */
+export const NAME_MAX = 80;
+
+const STUDENTS = "teacher/students";
+
+function send<T>(path: string, csrfToken: string, method: string, body?: object): Promise<T> {
+  return accountRequest<T>(path, {
+    method,
+    headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+}
+
+export const getProfile = () => accountRequest<Profile>("profile");
+export const listStudents = async () => (await accountRequest<{ students: Student[] }>(STUDENTS)).students;
+export const addStudent = (csrfToken: string, code: string, name: string) =>
+  send<Student>(STUDENTS, csrfToken, "POST", { code, display_name: name });
+export const renameStudent = (csrfToken: string, id: string, name: string) =>
+  send<Student>(`${STUDENTS}/${id}`, csrfToken, "PATCH", { display_name: name });
+export const removeStudent = (csrfToken: string, id: string) =>
+  send<void>(`${STUDENTS}/${id}`, csrfToken, "DELETE");
+
+export const errorCode = (caught: unknown) =>
+  caught instanceof ApiRequestError ? caught.body?.code : undefined;
+
+export const sessionEnded = (caught: unknown) =>
+  caught instanceof ApiRequestError && caught.status === 401;
