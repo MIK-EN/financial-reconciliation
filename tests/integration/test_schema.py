@@ -40,6 +40,8 @@ EXPECTED_TABLES = {
     "pending_registrations",
     "security_events",
     "teacher_students",
+    "links",
+    "link_students",
     "textbook_releases",
     "users",
 }
