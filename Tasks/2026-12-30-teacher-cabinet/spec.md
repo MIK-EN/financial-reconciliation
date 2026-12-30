@@ -32,7 +32,7 @@
 | P3 | ✅ Связь учитель–ученик: `0012`, `storage/mentor_models.py`, `api/teacher_students_routes.py`, лимит nginx на добавление | 300 | P2 |
 | P4 | ✅ Код и ученики в кабинете: `cabinet/mentor/{api.ts,StudentCode,Students}` | 350 | P3 |
 | P5 | ✅ Доски и звонки, API: `0013`, `mentor/urls.py`, `teacher_links_routes.py`, `learning_routes.py` | 380 | P3 |
-| P6 | Ссылки у учителя: `LinkForm`, `Links`, `AssignStudents` | 300 | P4, P5 |
+| P6 | ✅ Ссылки у учителя: `LinkForm`, `Links`, `AssignStudents` | 300 | P4, P5 |
 | P7 | Кабинет ученика: `Lessons` | 250 | P5 |
 | P8 | Карточки, API: `0014`, `teacher_cards_routes.py` | 380 | P3 |
 | P9 | Редактор блоков | 320 | P4, P8 |

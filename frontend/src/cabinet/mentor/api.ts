@@ -16,7 +16,7 @@ export const NAME_MAX = 80;
 
 const STUDENTS = "teacher/students";
 
-function send<T>(path: string, csrfToken: string, method: string, body?: object): Promise<T> {
+export function send<T>(path: string, csrfToken: string, method: string, body?: object): Promise<T> {
   return accountRequest<T>(path, {
     method,
     headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
