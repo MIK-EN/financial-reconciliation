@@ -28,7 +28,7 @@
 | # | Что | ≈ | После |
 |---|---|---|---|
 | P1 | ✅ Спрятать старое, новая главная, пустой кабинет | 450 | — |
-| P2 | Роль и код: `0011`, `accounts/roles.py`, `api/profile_routes.py`, `cli users teacher grant/revoke (--code\|--username\|--email)` | 280 | P1 |
+| P2 | ✅ Роль и код: `0011`, `accounts/roles.py`, `api/profile_routes.py`, `cli users teacher grant/revoke (--code\|--username\|--email)` | 280 | P1 |
 | P3 | Связь учитель–ученик: `0012`, `storage/mentor_models.py`, `api/teacher_students_routes.py`, лимит nginx на добавление | 300 | P2 |
 | P4 | Код и ученики в кабинете: `cabinet/mentor/{api.ts,StudentCode,Students}` | 350 | P3 |
 | P5 | Доски и звонки, API: `0013`, `mentor/urls.py`, `teacher_links_routes.py`, `learning_routes.py` | 380 | P3 |

@@ -10,6 +10,7 @@ from pathlib import Path
 
 from sqlalchemy.exc import SQLAlchemyError
 
+from english_for_developers.accounts.role_command import add_users_parser, run_users_command
 from english_for_developers.content.importer import import_bundle
 from english_for_developers.content.schema import ContentBundle
 from english_for_developers.content.validation import validate_bundle
@@ -67,6 +68,8 @@ def _parser() -> argparse.ArgumentParser:
     sessions = groups.add_parser("sessions", help="manage browser sessions")
     session_commands = sessions.add_subparsers(dest="command", required=True)
     session_commands.add_parser("cleanup", help="delete anonymous onboarding data past retention")
+
+    add_users_parser(groups)
     return parser
 
 
@@ -100,6 +103,9 @@ def main(argv: Sequence[str] | None = None) -> int:
 
         if args.group == "dictionary":
             return _dictionary_command(args)
+
+        if args.group == "users":
+            return run_users_command(args)
 
         bundle = _load_bundle(args.path)
         if args.command == "validate":

@@ -93,6 +93,8 @@ class User(Base):
     __table_args__ = (
         UniqueConstraint("username", name="uq_users_username"),
         UniqueConstraint("email", name="uq_users_email"),
+        UniqueConstraint("student_code", name="uq_users_student_code"),
+        CheckConstraint("role IN ('student', 'teacher')", name="role_valid"),
         CheckConstraint("(email IS NULL) = (email_verified_at IS NULL)", name="email_pair"),
         CheckConstraint(
             "username IS NULL OR password_hash IS NOT NULL", name="username_has_password"
@@ -118,6 +120,9 @@ class User(Base):
     current_run_id: Mapped[UUID | None] = mapped_column(PostgreSQLUUID(as_uuid=True))
     email: Mapped[str | None] = mapped_column(Text)
     email_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    role: Mapped[str] = mapped_column(String(16), nullable=False, server_default="student")
+    student_code: Mapped[str | None] = mapped_column(String(8))
+    teacher_name: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
