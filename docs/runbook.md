@@ -182,6 +182,7 @@ dc up -d
 - `POST /api/v1/auth/login` и `/auth/register` (и Telegram) — общая зона `5/min` + burst `5`: первые 6 проходят, затем `429` с `Retry-After: 60` и JSON `{"code":"rate_limited",...}`;
 - `POST /auth/register/start|resend`, `/auth/password/forgot`, `/account/email/start|confirm` — отдельная зона `5/min` + burst `5`; `/auth/register/confirm` и `/auth/password/reset` — в общей зоне со входом;
 - `POST /api/v1/browser-session` и `/onboarding` — `10/min` + burst `5`;
+- `POST /api/v1/account/teacher/students` (добавить ученика по коду) — своя зона `10/min` + burst `5`;
 - `POST /api/v1/reader/extract` и `/reader/imports` — общая зона `30/min` + burst `10`;
 - `GET /api/v1/reader/imports/{id}` — `120/min` + burst `30`;
 - ответы, claim, выбор сложности и остальные GET не лимитируются; тело больше 16 KiB — `413` `request_too_large`, кроме `POST /api/v1/reader/extract` и `/reader/documents`: там предел 256 KiB (в nginx и в приложении).
