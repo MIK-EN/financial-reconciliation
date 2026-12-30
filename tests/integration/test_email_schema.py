@@ -104,7 +104,7 @@ def test_downgrade_refuses_to_lose_email_accounts(
     with pytest.raises(RuntimeError, match="email accounts exist"):
         _migrate("0008_reader", down=True)
     assert _rows(scratch, "SELECT email FROM users") == [("a@example.test",)]
-    assert _rows(scratch, "SELECT version_num FROM alembic_version") == [("0013_links",)]
+    assert _rows(scratch, "SELECT version_num FROM alembic_version") == [("0014_card_sets",)]
 
 
 def _add_user(session: Session, **fields: object) -> User:
