@@ -9,6 +9,9 @@ const BACKEND = process.env.E2E_BACKEND_PORT ?? "8000";
 // A second pair of servers runs with email sign-up on and the letter sender.
 const EMAIL_FRONTEND = process.env.E2E_EMAIL_FRONTEND_PORT ?? "5273";
 const EMAIL_BACKEND = process.env.E2E_EMAIL_BACKEND_PORT ?? "8100";
+// A third pair runs the site as it is shipped: the legacy features hidden.
+const MENTOR_FRONTEND = process.env.E2E_MENTOR_FRONTEND_PORT ?? "5373";
+const MENTOR_BACKEND = process.env.E2E_MENTOR_BACKEND_PORT ?? "8200";
 
 const DATABASE =
   "if [ -f ./.env ]; then set -a; . ./.env; set +a; fi; " +
@@ -44,11 +47,12 @@ const EMAIL_ENV =
   ".connect().execute(text('DELETE FROM auth_throttle'))\"; " +
   "uv run --locked python -m english_for_developers.cli mail run & ";
 
-const frontend = (port: string, apiPort: string) => ({
+const frontend = (port: string, apiPort: string, legacy = true) => ({
   // Vite refuses a second dev server of one project without the flag.
   command: `npm run dev -- --host 127.0.0.1 --port ${port} --bypass-lock`,
   url: `http://127.0.0.1:${port}`,
-  env: { API_URL: `http://127.0.0.1:${apiPort}` },
+  // Set in both cases: a value in the caller's shell must not decide what is tested.
+  env: { API_URL: `http://127.0.0.1:${apiPort}`, VITE_LEGACY_FEATURES: String(legacy) },
   reuseExistingServer: false,
   timeout: 30_000,
 });
@@ -91,6 +95,17 @@ export default defineConfig({
       reuseExistingServer: false,
       timeout: 60_000,
     },
-    frontend(EMAIL_FRONTEND, EMAIL_BACKEND),
+    frontend(EMAIL_FRONTEND, EMAIL_BACKEND, false),
+    {
+      command:
+        DATABASE +
+        "export EMAIL_AUTH_ENABLED=false; " +
+        backend(MENTOR_BACKEND, `http://127.0.0.1:${MENTOR_FRONTEND}`),
+      cwd: "..",
+      url: `http://127.0.0.1:${MENTOR_BACKEND}/openapi.json`,
+      reuseExistingServer: false,
+      timeout: 30_000,
+    },
+    frontend(MENTOR_FRONTEND, MENTOR_BACKEND, false),
   ],
 });

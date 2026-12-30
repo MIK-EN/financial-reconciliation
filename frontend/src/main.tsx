@@ -6,6 +6,7 @@ import "@fontsource-variable/manrope";
 import { App } from "./App";
 import { ResetPassword } from "./auth/ResetPassword";
 import { takeResetToken } from "./auth/resetLink";
+import { legacyFeatures } from "./features";
 import { Trainer } from "./trainer/Trainer";
 import "./styles.css";
 
@@ -23,7 +24,7 @@ createRoot(root).render(
   <StrictMode>
     {resetToken !== undefined ? (
       <ResetPassword token={resetToken} />
-    ) : window.location.pathname === "/trainer" ? (
+    ) : legacyFeatures && window.location.pathname === "/trainer" ? (
       <Trainer />
     ) : (
       <App />

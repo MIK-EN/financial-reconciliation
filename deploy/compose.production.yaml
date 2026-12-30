@@ -166,6 +166,8 @@ services:
       context: ..
       dockerfile: Dockerfile
       target: proxy
+      args:
+        VITE_LEGACY_FEATURES: ${VITE_LEGACY_FEATURES:-false}
     image: ${PROXY_IMAGE:-english-for-developers-proxy:local}
     restart: unless-stopped
     depends_on:

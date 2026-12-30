@@ -46,7 +46,7 @@ test("the home page is the header, the first screen with the form, the animation
 test("the page title and descriptions speak to every reader of English", async ({ page }) => {
   await page.goto("/");
 
-  await expect(page).toHaveTitle("English for Developers: английские статьи — в ваш банк знаний");
+  await expect(page).toHaveTitle("English for Developers: английский с вашим ментором");
   for (const selector of ["meta[name='description']", "meta[property='og:title']", "meta[property='og:description']"]) {
     const content = await page.locator(selector).getAttribute("content");
     expect(content).not.toMatch(/документаци|разработчик/i);
@@ -125,7 +125,7 @@ test("on a 375 px phone the header keeps the trainer for a guest and a signed-in
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto("/");
   await expect(mainNav(page).getByRole("link", { name: "Тренажёр" })).toBeInViewport({ ratio: 1 });
-  await expect(mainNav(page).getByRole("button", { name: "Войти через Telegram" })).toBeInViewport({ ratio: 1 });
+  await expect(mainNav(page).getByRole("button", { name: "Войти", exact: true })).toBeInViewport({ ratio: 1 });
   expect(await scrollWidth(page)).toBe(375);
 
   await createAccount(page.request, uniqueName("land"));

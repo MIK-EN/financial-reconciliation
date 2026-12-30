@@ -110,7 +110,6 @@
   #top .hero { gap: 24px; }
   #top .hero-copy { gap: 12px; }
   .hero .hero-title { font-size: 28px; line-height: 38px; }
-  .nav-login-suffix { display: none; }
 }
 
 /* The header with «Кабинет / Выйти» does not fit a phone with the brand name in view. */

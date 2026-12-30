@@ -5,7 +5,7 @@ const landingHeading = (page: Page) => page.getByRole("heading", { name: /Анг
 const logo = (page: Page) =>
   page.getByRole("banner").getByRole("link", { name: "English for Developers", exact: true });
 const landingLogin = (page: Page) =>
-  page.getByRole("navigation", { name: "Основная навигация" }).getByRole("button", { name: "Войти через Telegram" });
+  page.getByRole("navigation", { name: "Основная навигация" }).getByRole("button", { name: "Войти", exact: true });
 const cabinetHeading = (page: Page) => page.getByRole("heading", { name: "Личный кабинет" });
 
 test("the old /onboarding address opens the home page", async ({ page }) => {
