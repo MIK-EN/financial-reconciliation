@@ -23,6 +23,14 @@ export interface TeacherLessons {
   boards: LessonLink[];
 }
 
+/** A set assigned to the student; a new revision means other cards to learn. */
+export interface LessonCardSet {
+  id: string;
+  title: string;
+  revision: number;
+  cards: { id: string; front: string; back: string }[];
+}
+
 /** The server's DISPLAY_NAME_MAX. */
 export const NAME_MAX = 80;
 
@@ -39,6 +47,8 @@ export function send<T>(path: string, csrfToken: string, method: string, body?: 
 export const getProfile = () => accountRequest<Profile>("profile");
 export const listLessons = async () =>
   (await accountRequest<{ teachers: TeacherLessons[] }>("learning")).teachers;
+export const listLessonCards = async () =>
+  (await accountRequest<{ sets: LessonCardSet[] }>("learning/cards")).sets;
 export const listStudents = async () => (await accountRequest<{ students: Student[] }>(STUDENTS)).students;
 export const addStudent = (csrfToken: string, code: string, name: string) =>
   send<Student>(STUDENTS, csrfToken, "POST", { code, display_name: name });

@@ -36,7 +36,7 @@
 | P7 | ✅ Кабинет ученика: `Lessons` | 250 | P5 |
 | P8 | ✅ Карточки, API: `0014`, `teacher_cards_routes.py` | 380 | P3 |
 | P9 | ✅ Редактор блоков | 320 | P4, P8 |
-| P10 | Изучение: `StudentCards` на `vocabulary/Study.tsx`, `/account?set=<id>` | 230 | P7, P8 |
+| P10 | ✅ Изучение: `StudentCards` на `vocabulary/Study.tsx`, `/account?set=<id>` | 230 | P7, P8 |
 
 Каждая порция: тесты сначала, свежее ревью, `STATUS.md`, PR. API — под `/api/v1/account/` (`no-store` уже включён). `App.tsx` не растить; новые экраны — query-параметры `/account`.
 
