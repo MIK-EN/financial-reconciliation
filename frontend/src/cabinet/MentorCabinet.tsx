@@ -42,7 +42,6 @@ export function MentorCabinet({
           />
         )}
         <MentorSection key={account.user_id} csrfToken={account.csrf_token} onExpired={onExpired} />
-        <p className="body-6 muted">Здесь появятся занятия, доски и карточки.</p>
       </div>
     </FlowShell>
   );

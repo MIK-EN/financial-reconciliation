@@ -34,3 +34,17 @@
 .mentor-name {
   min-width: 0;
 }
+.mentor-choice {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.mentor-choice label {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+.mentor-choice span {
+  min-width: 0;
+}

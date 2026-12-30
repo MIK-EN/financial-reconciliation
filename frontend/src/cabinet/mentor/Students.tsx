@@ -9,11 +9,22 @@ import { LoadFailed } from "./LoadFailed";
 import { StudentRow } from "./StudentRow";
 import { useLoad } from "./useLoad";
 
-export function Students({ csrfToken, onExpired }: { csrfToken: string; onExpired: () => void }) {
+export function Students({
+  csrfToken,
+  onExpired,
+  onList,
+}: {
+  csrfToken: string;
+  onExpired: () => void;
+  /** The list as shown, for the sections that assign to students. */
+  onList: (students: Student[] | null) => void;
+}) {
   const { data, setData, failure, retrying, recovered, retry, refresh } = useLoad(listStudents, onExpired);
   const [notice, setNotice] = useState("");
   const title = useRef<HTMLHeadingElement>(null);
   const [removals, setRemovals] = useState(0);
+
+  useEffect(() => onList(data), [data, onList]);
 
   // The row with the focus is gone: the heading of the list takes it.
   useEffect(() => {

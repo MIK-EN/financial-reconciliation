@@ -130,7 +130,7 @@ test("the form cannot be sent twice", async ({ page, playwright }) => {
   });
   await codeField(page).fill(code);
   await nameField(page).fill("Даша");
-  await page.locator("form").evaluate((form: HTMLFormElement) => {
+  await page.locator("form", { has: codeField(page) }).evaluate((form: HTMLFormElement) => {
     form.requestSubmit();
     form.requestSubmit();
   });

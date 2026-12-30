@@ -1,8 +1,9 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Skeleton } from "../states";
-import { getProfile } from "./api";
+import { getProfile, type Student } from "./api";
 import { canTakeFocus } from "./focus";
+import { Links } from "./Links";
 import { LoadFailed } from "./LoadFailed";
 import { StudentCode } from "./StudentCode";
 import { Students } from "./Students";
@@ -13,6 +14,7 @@ import "./mentor.css";
 export function MentorSection({ csrfToken, onExpired }: { csrfToken: string; onExpired: () => void }) {
   const { data, failure, retrying, recovered, retry } = useLoad(getProfile, onExpired);
   const section = useRef<HTMLDivElement>(null);
+  const [students, setStudents] = useState<Student[] | null>(null);
 
   // The retry button is gone: the heading of what was loaded takes the focus.
   useEffect(() => {
@@ -26,9 +28,16 @@ export function MentorSection({ csrfToken, onExpired }: { csrfToken: string; onE
       ) : data === null ? (
         <Skeleton rows={2} />
       ) : data.role === "teacher" ? (
-        <Students csrfToken={csrfToken} onExpired={onExpired} />
+        <div className="stack-16">
+          <Students csrfToken={csrfToken} onExpired={onExpired} onList={setStudents} />
+          <Links kind="board" students={students} csrfToken={csrfToken} onExpired={onExpired} />
+          <Links kind="call" students={students} csrfToken={csrfToken} onExpired={onExpired} />
+        </div>
       ) : (
-        <StudentCode code={data.student_code} />
+        <div className="stack-16">
+          <StudentCode code={data.student_code} />
+          <p className="body-6 muted">Здесь появятся занятия, доски и карточки.</p>
+        </div>
       )}
       <p className="visually-hidden" role="status">
         {recovered > 0 ? "Кабинет загружен." : ""}
