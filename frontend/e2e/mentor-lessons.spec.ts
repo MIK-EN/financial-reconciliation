@@ -75,7 +75,11 @@ test("a student sees the call button and the boards of each teacher above the co
   const second = teacher(page, "Ваш преподаватель");
   await expect(second).toContainText("Преподаватель пока ничего не назначил.");
   await expect(second.getByRole("link")).toHaveCount(0);
-  await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Занятия", "Ваш код ученика"]);
+  await expect(page.getByRole("heading", { level: 2 })).toHaveText([
+    "Занятия",
+    "Карточки для заучивания",
+    "Ваш код ученика",
+  ]);
 });
 
 test("a teacher has no lessons block", async ({ page }) => {

@@ -31,7 +31,7 @@ export function Study({ topic, round, onChange }: StudyProps) {
 
   return (
     <>
-      <h1 className="heading-3">{topic.title}</h1>
+      <h1 className="heading-3" tabIndex={-1}>{topic.title}</h1>
       {card ? (
         <div className="stack-16">
           <div className="study-toolbar">

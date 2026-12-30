@@ -28,20 +28,30 @@ export function MentorCabinet({
   return (
     <FlowShell onHome={onHome} headerAction={<CabinetNav busy={busy} onLogout={onLogout} />} busy={busy}>
       <div className="account-dashboard">
-        <p className="caption-3 muted">
-          Ваш английский · {account.username ?? account.email ?? "Telegram"}
-        </p>
-        <h1 className="heading-3">Личный кабинет</h1>
+        {/* Outside the header: a failed sign-out is told on every screen of the cabinet. */}
         {error && <p role="alert">{error}</p>}
-        {emailAuthEnabled && account.email === null && (
-          <AddEmail
-            csrfToken={account.csrf_token}
-            session={`${account.user_id}/${account.expires_at}`}
-            onAdded={onEmailAdded}
-            onExpired={onExpired}
-          />
-        )}
-        <MentorSection key={account.user_id} csrfToken={account.csrf_token} onExpired={onExpired} />
+        <MentorSection
+          key={account.user_id}
+          userId={account.user_id}
+          csrfToken={account.csrf_token}
+          onExpired={onExpired}
+          header={
+            <>
+            <p className="caption-3 muted">
+              Ваш английский · {account.username ?? account.email ?? "Telegram"}
+            </p>
+            <h1 className="heading-3">Личный кабинет</h1>
+            {emailAuthEnabled && account.email === null && (
+              <AddEmail
+                csrfToken={account.csrf_token}
+                session={`${account.user_id}/${account.expires_at}`}
+                onAdded={onEmailAdded}
+                onExpired={onExpired}
+              />
+            )}
+            </>
+          }
+        />
       </div>
     </FlowShell>
   );

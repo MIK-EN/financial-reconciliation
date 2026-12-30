@@ -10,7 +10,7 @@ const BLOCKS = [
   "Общая доска для занятий всегда под рукой",
   "Получайте карточки для заучивания от преподавателя",
 ];
-const CABINET_PATHS = ["/api/v1/context", "/api/v1/account/profile", "/api/v1/account/learning"];
+const CABINET_PATHS = ["/api/v1/context", "/api/v1/account/profile", "/api/v1/account/learning", "/api/v1/account/learning/cards"];
 const DOCUMENT = "00000000-0000-4000-8000-000000000001";
 
 test.use({ baseURL: ORIGIN });
@@ -120,6 +120,7 @@ test("the cabinet keeps the email, the code and the sign-out, and asks only for 
     "Личный кабинет",
     "Добавьте почту",
     "Занятия",
+    "Карточки для заучивания",
     "Ваш код ученика",
   ]);
   await expect(page.getByText("У вас пока нет преподавателя.")).toBeVisible();
